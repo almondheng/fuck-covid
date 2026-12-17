@@ -34,7 +34,7 @@ button{font:inherit;color:#fff;background:var(--accent);border:0;border-radius:8
     <h1>Fuck COVID</h1>
     <div class="ticker">Lockdown announced · Streets empty · Graduation cancelled · Stay home ·</div>
     <p>You graduated into an empty world. Now the virus is in the lungs, and this time you get to hit back.</p>
-    <p class="small">You are a killer T cell. Fight your way from the windpipe down to the alveoli. Virions ride the current of each breath. If one latches onto a lung cell, slash it off in time or the cell becomes a factory that bursts out more virus until you kill it. Chain kills to keep your combo alive.</p>
+    <p class="small">You are a killer T cell. Fight your way from the windpipe down to the alveoli. Virions come in through the airway with each breath in, then ride the current. If one latches onto a lung cell, slash it off in time or the cell becomes a factory that bursts out more virus until you kill it. Chain kills to keep your combo alive.</p>
     <p class="small"><kbd>WASD</kbd> move · <kbd>mouse</kbd> aim · <kbd>click</kbd> or <kbd>J</kbd> slash · <kbd>right click</kbd> or <kbd>Shift</kbd> dash strike<br>Touch: drag on the left to move. Use the buttons on the right to slash and dash (or tap to slash, swipe to dash).</p>
     <button id="play">Fight back</button>
   </div>
@@ -78,6 +78,8 @@ function buttons(){const s=Math.min(1,Math.max(.75,innerHeight/700));
 function inBtn(b,x,y){return Math.hypot(x-b.x,y-b.y)<b.r+14}
 let audio=null;
 
+// Each area has one mouth: the start of its first airway, where air and virus come in. Every airway runs
+// from the mouth end to its deep end, as the lung's tree branches. Virions arrive there in a puff on each inhale.
 // The stage is a push deeper into the lungs: 4 areas, 2 waves each. When an area is clear an airway
 // opens and you walk into it. Each area has its own airways (paths: [width, x1,y1, x2,y2, ...]),
 // the cells the virus wants to infect (targets), where the virus comes in, where you arrive and the exit.
@@ -86,23 +88,19 @@ const AREAS=[
   {name:'Windpipe',flow:170,bg:'#3d1d27',tube:'#4f2733',rings:true,lining:'#c98a9a',
    paths:[[320,600,-60,600,H+60]],
    targets:[{x:450,y:250},{x:760,y:340},{x:450,y:500},{x:750,y:620}],
-   spawns:[{x:470,y:-20},{x:600,y:-20},{x:730,y:-20},{x:-20,y:140},{x:W+20,y:140}],
    start:{x:600,y:400},exit:{x:600,y:H}},
   {name:'Bronchi',flow:120,bg:'#3a1b25',tube:'#4c2531',lining:'#c98a9a',
    paths:[[220,600,-60,600,260],[150,600,260,250,H+60],[150,600,260,W+60,300]],
    targets:[{x:430,y:470},{x:300,y:660},{x:880,y:200},{x:820,y:440}],
-   spawns:[{x:600,y:-20},{x:-20,y:260},{x:-20,y:600},{x:250,y:H+20}],
-   start:{x:600,y:60},exit:{x:W,y:300}},
+   start:{x:600,y:170},exit:{x:W,y:300}},
   {name:'Bronchioles',flow:70,bg:'#381a24',tube:'#4a2430',lining:'#cf90a0',
    paths:[[70,-60,375,300,375],[50,300,375,520,170,820,120,W+60,200],[50,300,375,560,560,780,420,880,H+60],[40,520,170,720,300,780,420],[40,560,560,420,H+60],[40,820,120,1000,-60]],
    targets:[{x:540,y:170},{x:560,y:560},{x:800,y:420},{x:1050,y:190},{x:420,y:690}],
-   spawns:[{x:-20,y:120},{x:-20,y:630},{x:1000,y:-20},{x:W+20,y:200},{x:420,y:H+20}],
-   start:{x:60,y:375},exit:{x:880,y:H}},
+   start:{x:190,y:375},exit:{x:880,y:H}},
   {name:'Alveoli',flow:18,bg:'#3a1b25',tube:'#4a2430',lining:'#c86e82',alv:true,
-   paths:[[46,880,-60,880,200,700,250,380,380,0,380],[46,380,380,560,0],[46,700,250,1040,330],[46,380,380,600,560,900,640],[46,0,120,380,380],[46,0,620,380,380],[46,300,H,380,380],[46,880,200,1110,480]],
+   paths:[[46,880,-60,880,200,700,250,380,380],[46,380,380,0,380],[46,380,380,560,0],[46,700,250,1040,330],[46,380,380,600,560,900,640],[46,380,380,0,120],[46,380,380,0,620],[46,380,380,300,H+40],[46,880,200,1110,480]],
    targets:[{x:1040,y:330},{x:1110,y:480},{x:900,y:640},{x:640,y:600},{x:1100,y:150},{x:760,y:180}],
-   spawns:[{x:-20,y:120},{x:-20,y:380},{x:-20,y:620},{x:250,y:-20},{x:560,y:-20},{x:300,y:H+20}],
-   start:{x:880,y:70},exit:null},
+   start:{x:880,y:180},exit:null},
 ];
 const EXIT_R=80;
 
@@ -139,8 +137,26 @@ function flowAt(x,y){
   return{x:best.ux*f,y:best.uy*f};
 }
 function waveSize(w){return 6+w*4}
+function puffSize(w){return 4+Math.ceil(w*1.4)}
+// where the first airway crosses into view, and which way it points
+function mouth(){
+  const p=AREAS[S.area].paths[0],dx=p[3]-p[1],dy=p[4]-p[2],L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L;
+  let x=p[1],y=p[2];for(let i=0;i<400&&(x<8||x>W-8||y<8||y>H-8);i++){x+=ux*2;y+=uy*2}
+  return{x,y,ux,uy,w:p[0]};
+}
+function puff(){
+  // a cloud of breath carries a cluster of virions in through the mouth, fanned out down the airway
+  const n=Math.min(S.queue,puffSize(S.wave));if(n<=0)return;S.queue-=n;
+  const m=mouth(),hp=ALPHA.hp*(1+.15*(S.wave-1)),ang=Math.atan2(m.uy,m.ux);
+  for(let i=0;i<n;i++){
+    const off=(Math.random()-.5)*m.w*.7,a=ang+(Math.random()-.5)*1.5,sp=380+Math.random()*320;
+    S.v.push({x:m.x-m.uy*off,y:m.y+m.ux*off,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:ALPHA.r,hp,max:hp,spin:Math.random()*7,flash:0,dead:false,wob:Math.random()*7,born:1,puffed:1});
+  }
+  for(let i=0;i<26;i++){const a=ang+(Math.random()-.5)*1.4,sp=120+Math.random()*340;S.parts.push({x:m.x,y:m.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:6+Math.random()*10,t:.6+Math.random()*.4,max:1,c:'rgba(255,215,225,.35)'})}
+  sfx('whoosh');
+}
 function nextWave(){
-  S.wave++;S.queue=waveSize(S.wave);S.spawnT=0;
+  S.wave++;S.queue=waveSize(S.wave);S.puffNow=true;
   S.banner={text:`${AREAS[S.area].name} · Wave ${S.wave} · Alpha variant`,t:1.8};
 }
 
@@ -290,12 +306,10 @@ function step(dt){
     }else{S.between-=dt;if(S.between<=0){nextWave();S.between=2.2}}
   }
   if(S.exitOpen){const e=AREAS[S.area].exit;if(Math.hypot(p.x-e.x,p.y-e.y)<EXIT_R)goDeeper()}
-  if(S.queue>0){S.spawnT-=dt;if(S.spawnT<=0){
-    S.queue--;S.spawnT=Math.max(.18,.75-S.wave*.06);
-    const SP=AREAS[S.area].spawns,sp=SP[(Math.random()*SP.length)|0];
-    const hp=ALPHA.hp*(1+.15*(S.wave-1));
-    S.v.push({x:sp.x+(Math.random()-.5)*40,y:sp.y+(Math.random()-.5)*40,vx:0,vy:0,r:ALPHA.r,hp,max:hp,spin:Math.random()*7,flash:0,dead:false,wob:Math.random()*7});
-  }}
+  // a puff comes in at the start of every breath in (and right away when a wave starts)
+  const br=breath();
+  if(S.queue>0&&(S.puffNow||(S.prevBr<=0&&br>0))){S.puffNow=false;puff()}
+  S.prevBr=br;
   // player
   p.lastHit=(p.lastHit||0)+dt;if(p.lastHit>P.regenDelay)p.hp=Math.min(P.hp,p.hp+P.regen*dt);p.slash=Math.max(0,p.slash-dt);p.slashT=Math.max(0,p.slashT-dt);p.dash=Math.max(0,p.dash-dt);p.inv=Math.max(0,p.inv-dt);
   if(p.dashT>0){
@@ -332,7 +346,8 @@ function step(dt){
     const fl=flowAt(v.x,v.y);let sx=0,sy=0;
     if(bd===1e9){tx=p.x;ty=p.y;bd=0} // no healthy cells left: they come for you
     {const dx=tx-v.x,dy=ty-v.y,d=Math.hypot(dx,dy)||1,k=ALPHA.seek*(d<220?1.3:1);sx=dx/d*k;sy=dy/d*k}
-    v.vx+=(fl.x+sx+Math.cos(v.wob)*22-v.vx)*Math.min(1,dt*2.5);v.vy+=(fl.y+sy+Math.sin(v.wob)*22-v.vy)*Math.min(1,dt*2.5);
+    const drag=Math.min(1,dt*(v.puffed&&v.born?.6:2.5)); // fresh from a puff they coast on the breath
+    v.vx+=(fl.x+sx+Math.cos(v.wob)*22-v.vx)*drag;v.vy+=(fl.y+sy+Math.sin(v.wob)*22-v.vy)*drag;
     v.x+=v.vx*dt;v.y+=v.vy*dt;
     // swept off the map by an exhale: it drifts back in from the edge
     v.x=Math.max(-25,Math.min(W+25,v.x));v.y=Math.max(-25,Math.min(H+25,v.y));
@@ -404,6 +419,7 @@ function draw(){
   cx.fillStyle=A.bg;cx.fillRect(0,0,W,H);
   cx.strokeStyle=A.tube;cx.lineCap='round';cx.lineJoin='round';
   for(const pth of A.paths){cx.lineWidth=pth[0];cx.beginPath();cx.moveTo(pth[1],pth[2]);for(let i=3;i<pth.length;i+=2)cx.lineTo(pth[i],pth[i+1]);cx.stroke()}
+  {const m=mouth(),g=cx.createRadialGradient(m.x,m.y,0,m.x,m.y,m.w*.75);g.addColorStop(0,'rgba(20,8,12,.7)');g.addColorStop(1,'rgba(20,8,12,0)');cx.fillStyle=g;cx.beginPath();cx.arc(m.x,m.y,m.w*.75,0,7);cx.fill()}
   cx.lineCap='round';
   for(const q of S.streaks){const sp=Math.hypot(q.vx,q.vy);if(sp<8)continue;cx.strokeStyle=`rgba(255,220,230,${.22*Math.min(1,q.t)})`;cx.lineWidth=3;cx.beginPath();cx.moveTo(q.x,q.y);cx.lineTo(q.x-q.vx*.16,q.y-q.vy*.16);cx.stroke()}
   if(A.rings){cx.strokeStyle='rgba(255,200,215,.07)';cx.lineWidth=14;for(let y=20;y<H;y+=70){cx.beginPath();cx.moveTo(460,y);cx.quadraticCurveTo(600,y+26,740,y);cx.stroke()}}
