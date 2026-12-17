@@ -1,2263 +1,259 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Fuck COVID</title>
-<meta name="claude:search" content="Fuck COVID: a 3D browser action game where you play as an immune cell hunting the COVID virus through procedurally generated organs. Pick a neutrophil, macrophage, killer T cell or B cell, shoot and engulf spiky virions, clear infected cells and beat a super-spreader boss in the lungs. Rogue-like level-ups, abilities and synergies, in the style of Agar.io crossed with a twin-stick shooter.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=JetBrains+Mono:wght@400;600&display=swap">
+<meta name="claude:search" content="Fuck COVID: a tower defense game where you are the immune system. Place macrophages along the airways to stop waves of the Alpha variant before they reach the lungs. First rough playable version.">
 <style>
-/* Layout: full-bleed WebGL organ interior; thin clinical HUD in the corners; modal cards for start, migration, mutation and outcome. Single dark look by choice. */
-:root{
-  color-scheme:dark;
-  --bg:#12030a;
-  --ink:#f6e9ec;
-  --dim:#c09ba5;
-  --cell:#c4f4ff;
-  --good:#b9f24c;
-  --danger:#ff5468;
-  --atp:#ffc978;
-  --violet:#d59cff;
-  --panel:rgba(30,6,14,.72);
-  --line:rgba(255,214,224,.16);
-  --organ:#ff9aa8;
-  --display:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;
-  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
-}
-[hidden]{display:none!important}
-*,*::before,*::after{box-sizing:border-box}
-html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--mono);font-size:13px}
-canvas#gl,canvas#ov{position:fixed;inset:0;width:100%;height:100%;display:block}
-canvas#gl{touch-action:none}
-canvas#ov{pointer-events:none}
-button{font:inherit;color:inherit;cursor:pointer}
-button:focus-visible,input:focus-visible{outline:2px solid var(--cell);outline-offset:2px}
-
-/* ---------- screens ---------- */
-.screen{position:fixed;inset:0;display:grid;place-items:center;overflow:auto;z-index:20;
-  padding:calc(20px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
-  background:radial-gradient(ellipse at 50% 40%,rgba(18,3,10,.1),rgba(18,3,10,.8) 75%)}
-.card{width:min(620px,100%);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:26px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;flex-direction:column;gap:14px}
-.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
-h1{font-family:var(--display);font-weight:800;font-size:clamp(52px,12vw,84px);line-height:.9;margin:0;letter-spacing:-.03em;color:var(--cell)}
-h2{font-family:var(--display);font-weight:800;font-size:clamp(32px,7vw,46px);line-height:1;margin:0;letter-spacing:-.02em;text-wrap:balance}
-.lede{font-family:var(--display);font-weight:500;font-size:17px;line-height:1.45;margin:0;max-width:62ch}
-label,.label{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-input#seed{flex:1 1 160px;min-width:0;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--ink);font:inherit;font-size:15px}
-.ghost{background:transparent;border:1px solid var(--line);border-radius:8px;padding:10px 14px}
-.ghost:hover{border-color:var(--cell);color:var(--cell)}
-.primary{background:var(--cell);color:#10202a;border:0;border-radius:10px;padding:14px 18px;font-family:var(--display);font-weight:800;font-size:18px;letter-spacing:-.01em}
-.primary:hover{filter:brightness(1.08)}
-.sect{display:flex;flex-direction:column;gap:8px}
-.route{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.route .chip{border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:12px;background:rgba(0,0,0,.25)}
-.route .chip b{font-weight:600}
-.route .arr{color:var(--dim)}
-.cond{border-left:3px solid var(--atp);padding:2px 0 2px 10px}
-.cond b{color:var(--atp);font-weight:600}
-.cond span{display:block;color:var(--dim);font-size:12px;margin-top:2px}
-.strains{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 14px}
-.strain{display:grid;grid-template-columns:12px 1fr;gap:9px;align-items:start;min-width:0}
-.sw{width:11px;height:11px;border-radius:50%;margin-top:3px;box-shadow:0 0 10px currentColor}
-.strain b{font-weight:600;font-style:italic;font-size:12px}
-.strain span{color:var(--dim);display:block;font-size:11px;margin-top:2px;line-height:1.4}
-.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:12px;color:var(--dim)}
-.keys kbd{font:inherit;color:var(--ink);white-space:nowrap}
-.settings{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;font-size:12px;color:var(--dim)}
-.settings label{text-transform:none;letter-spacing:0;font-size:12px;display:flex;gap:8px;align-items:center;color:var(--dim)}
-.settings input[type=range]{width:130px;accent-color:#c4f4ff}
-.settings input[type=checkbox]{accent-color:#c4f4ff}
-.stats{display:grid;grid-template-columns:1fr auto;gap:6px 16px;font-size:13px;font-variant-numeric:tabular-nums;margin:0}
-.stats dt{color:var(--dim)}.stats dd{margin:0;text-align:right}
-.muts{display:grid;gap:10px}
-.mut{text-align:left;background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:10px;padding:13px 15px;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;align-items:baseline}
-.mut:hover,.mut:focus-visible{border-color:var(--cell);background:rgba(196,244,255,.07)}
-.mut .k{color:var(--cell);font-weight:600;grid-row:span 4}
-.mut .t{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
-.mut .t.weapon{color:var(--cell)}.mut .t.ability{color:var(--violet)}.mut .t.passive{color:var(--good)}
-.mut .n{font-family:var(--display);font-weight:800;font-size:18px}
-.mut .d{color:var(--dim);font-size:12px;line-height:1.45}
-#loading .card{text-align:left}
-.classes{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
-.cls{text-align:left;background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;min-height:44px}
-.cls:hover{border-color:rgba(196,244,255,.5)}
-.cls[aria-pressed=true]{border-color:var(--cell);background:rgba(196,244,255,.1)}
-.cls i{width:13px;height:13px;border-radius:50%;display:block}
-.cls b{font-family:var(--display);font-weight:800;font-size:16px}
-.cls span{color:var(--dim);font-size:11px;line-height:1.4}
-#loadName{color:var(--organ)}
-
-/* ---------- HUD ---------- */
-#hud{position:fixed;inset:0;pointer-events:none;z-index:10}
-.hp{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-.lbl{display:flex;justify-content:space-between;gap:10px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);font-variant-numeric:tabular-nums}
-.lbl b{color:var(--ink);font-weight:600;letter-spacing:.02em}
-.bar{height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;margin:6px 0}
-.bar.big{height:9px}
-.bar i{display:block;height:100%;width:0;border-radius:3px;background:var(--good)}
-#stage{position:absolute;left:calc(12px + env(safe-area-inset-left,0px));top:calc(12px + env(safe-area-inset-top,0px));background:none;border:0;padding:0;backdrop-filter:none;-webkit-backdrop-filter:none;display:flex;flex-direction:column;gap:2px;max-width:min(300px,40vw);text-shadow:0 1px 10px rgba(0,0,0,.7)}
-#stageName{font-family:var(--display);font-size:26px;font-weight:800;letter-spacing:-.02em;color:var(--organ);line-height:1}
-#objective{font-size:12px;color:var(--ink)}
-#hz{font-size:11px;color:var(--atp);min-height:1em}
-#top{left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top,0px));width:min(420px,calc(100% - 520px))}
-#infBar{background:linear-gradient(90deg,var(--good),#e9e24a 60%,var(--danger))}
-#heart{color:var(--danger)}
-#stageTxt{letter-spacing:.04em}
-#condLine{font-size:11px;color:var(--atp)}
-.bar{position:relative}
-.bar s{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:rgba(18,3,10,.85)}
-.mut.r1{border-color:rgba(126,232,255,.55)}
-.mut.r2{border-color:rgba(213,156,255,.8);box-shadow:inset 0 0 24px rgba(213,156,255,.16)}
-.mut.evo{border-color:rgba(255,154,107,.85);box-shadow:inset 0 0 24px rgba(255,154,107,.14)}
-.mut.syn{border-color:rgba(255,215,94,.9);box-shadow:inset 0 0 26px rgba(255,215,94,.16)}
-.mut .t.r1{color:#7ee8ff}.mut .t.r2{color:var(--violet)}.mut .t.evo{color:#ff9a6b}.mut .t.syn{color:#ffd75e}
-.mut .h{font-size:11px;color:var(--dim);font-style:italic}
-.mut .h.gold{color:#ffd75e;font-style:normal}
-.build{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:12px;margin:0}
-.build dt{color:var(--dim)}.build dd{margin:0;line-height:1.45}
-#bossbar{left:50%;transform:translateX(-50%);top:calc(96px + env(safe-area-inset-top,0px));width:min(520px,calc(100% - 32px))}
-#bossFill{background:var(--danger)}
-#bossName{font-style:italic;text-transform:none;letter-spacing:0;color:var(--ink)}
-#map{position:absolute;right:calc(12px + env(safe-area-inset-right,0px));top:calc(12px + env(safe-area-inset-top,0px));width:150px;height:150px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
-#vitals{left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));width:250px}
-#hpBar{background:var(--cell)}
-#xpBar{background:var(--good)}
-#kit{right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));width:230px;display:flex;flex-direction:column;gap:7px}
-#pips{display:flex;gap:4px}
-#pips i{width:22px;height:7px;border-radius:2px;background:rgba(255,255,255,.12)}
-#pips i.on{background:var(--atp)}
-.slot{position:relative;display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px 9px;overflow:hidden;font-size:12px}
-.slot kbd{font:inherit;font-weight:600;color:var(--violet);border:1px solid var(--line);border-radius:4px;padding:0 6px;position:relative;z-index:1}
-.slot .sn{position:relative;z-index:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.slot .sl{margin-left:auto;color:var(--dim);position:relative;z-index:1}
-.slot .cdv{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(213,156,255,.18)}
-.slot.ready{border-color:rgba(213,156,255,.6)}
-.slot.empty{opacity:.45}
-#intro{position:absolute;left:50%;top:30%;transform:translateX(-50%);text-align:center;width:min(640px,calc(100% - 32px));opacity:0;transition:opacity .6s;text-shadow:0 2px 24px rgba(0,0,0,.85)}
-#intro.on{opacity:1}
-#intro h2{font-size:clamp(46px,9vw,80px);color:var(--organ)}
-#intro p{font-family:var(--display);font-size:18px;margin:10px 0 0}
-#toast{position:absolute;left:50%;top:62%;transform:translateX(-50%);font-family:var(--display);font-weight:800;font-size:clamp(17px,3vw,23px);text-align:center;width:min(640px,calc(100% - 32px));text-wrap:balance;opacity:0;transition:opacity .25s;text-shadow:0 2px 18px rgba(0,0,0,.85)}
-#toast.on{opacity:1}
-#toast.bad{color:var(--danger)}#toast.good{color:var(--good)}#toast.info{color:var(--cell)}
-#touch{position:absolute;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));display:none;grid-template-columns:auto auto;gap:10px;pointer-events:auto}
-#touch button{width:58px;height:58px;border-radius:50%;background:var(--panel);border:1px solid var(--line);font-size:11px;letter-spacing:.06em;text-transform:uppercase;touch-action:none;-webkit-user-select:none;user-select:none}
-#touch #tFire{width:78px;height:78px;border-color:rgba(196,244,255,.5);color:var(--cell)}
-#touch button.on{border-color:var(--atp);color:var(--atp)}
-@media (pointer:coarse){#touch{display:grid}#kit{display:none}}
-@media (max-width:760px){
-  #top{width:calc(100% - 140px);left:calc(12px + env(safe-area-inset-left,0px));transform:none;top:calc(122px + env(safe-area-inset-top,0px))}
-  #stage{max-width:calc(100% - 140px)}
-  #stageName{font-size:22px}
-  #map{width:104px;height:104px}
-  #bossbar{top:calc(196px + env(safe-area-inset-top,0px))}
-  #vitals{width:min(190px,calc(50% - 18px))}
-  #kit{width:min(170px,calc(50% - 18px))}
-  .lbl{letter-spacing:.04em;font-size:10px}
-  .card{padding:20px}
-}
-@media (prefers-reduced-motion:reduce){#toast,#intro{transition:none}}
+/* Rough first slice: plain shapes on purpose. Dark 2020-lockdown screens around a pink lung-tissue battlefield. */
+:root{--bg:#0d0f12;--ink:#e9edf1;--muted:#8b949e;--accent:#ff4d4d;--ok:#7ee787;--panel:#161b22;--line:#30363d}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#wrap{position:fixed;inset:0;display:flex;flex-direction:column}
+#hud{display:flex;gap:10px;align-items:center;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.stat{font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat b{color:var(--ink)}.stat span{color:var(--muted)}
+.spacer{flex:1}
+button{font:inherit;color:var(--ink);background:#21262d;border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--muted)}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.sel{outline:2px solid var(--ok)}
+#stage{flex:1;position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#tip{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgba(13,15,18,.85);border:1px solid var(--line);border-radius:8px;padding:6px 12px;color:var(--muted);font-size:13px;pointer-events:none;max-width:92%;text-align:center}
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(8,9,11,.94);padding:20px;z-index:5}
+.screen[hidden]{display:none}
+.card{max-width:460px;width:100%}
+.date{font-family:ui-monospace,Menlo,monospace;color:var(--muted);font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+.ticker{font-family:ui-monospace,Menlo,monospace;color:var(--accent);font-size:13px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px 0;margin:14px 0;white-space:nowrap;overflow:hidden}
+h1{font-size:44px;line-height:1;margin:6px 0 10px;letter-spacing:-.02em}
+p{color:#c9d1d9;margin:0 0 12px}
+.small{font-size:13px;color:var(--muted)}
 </style>
-
-</head><body>
-<canvas id="gl"></canvas>
-<canvas id="ov"></canvas>
-
-<div id="hud" hidden>
-  <div id="stage"><span class="eyebrow" id="stageNum">Organ 1 of 4</span><b id="stageName">Lung</b><span id="objective"></span><span id="hz"></span><span id="condLine"></span></div>
-  <div class="hp" id="top">
-    <div class="lbl"><span>Viral load</span><b id="infTxt">0%</b></div>
-    <div class="bar"><i id="infBar"></i><s style="left:25%"></s><s style="left:50%"></s><s style="left:75%"></s></div>
-    <div class="lbl"><span><span id="heart">♥</span> <b id="bpm">72</b> bpm</span><b id="stageTxt">Contained</b></div>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">
+    <div class="stat"><span>Energy</span> <b id="energy">0</b></div>
+    <div class="stat"><span>Lung health</span> <b id="lives">0</b></div>
+    <div class="stat"><span>Wave</span> <b id="wave">0</b></div>
+    <div class="spacer"></div>
+    <button id="buyMac" title="Macrophage: eats virus in range">Macrophage · 50</button>
+    <button id="speed">1×</button>
+    <button id="go" class="primary">Start wave</button>
   </div>
-  <div class="hp" id="bossbar" hidden><div class="lbl"><span id="bossName">Super-spreader</span><b id="bossTxt"></b></div><div class="bar big"><i id="bossFill"></i></div></div>
-  <canvas id="map" width="300" height="300"></canvas>
-  <div class="hp" id="vitals">
-    <div class="lbl"><span>Membrane</span><b id="hpTxt">100</b></div>
-    <div class="bar big"><i id="hpBar"></i></div>
-    <div class="lbl"><span>Biomass</span><span>Level <b id="lvl">0</b></span></div>
-    <div class="bar"><i id="xpBar"></i></div>
-  </div>
-  <div class="hp" id="kit">
-    <div class="lbl"><span>Dash</span><span id="pips"></span></div>
-    <div class="slot empty" id="slot0"><i class="cdv"></i><kbd>Q</kbd><span class="sn">No ability yet</span><span class="sl"></span></div>
-    <div class="slot empty" id="slot1"><i class="cdv"></i><kbd>E</kbd><span class="sn">No ability yet</span><span class="sl"></span></div>
-  </div>
-  <div id="intro"><div class="eyebrow" id="introNum"></div><h2 id="introName"></h2><p id="introHz"></p></div>
-  <div id="toast"></div>
-  <div id="touch"><button id="tQ" type="button">Q</button><button id="tE" type="button">E</button><button id="tDash" type="button">Dash</button><button id="tFire" type="button">Fire</button></div>
+  <div id="stage"><canvas id="c"></canvas><div id="tip"></div></div>
 </div>
 
 <div class="screen" id="start">
   <div class="card">
-    <div class="eyebrow">Vengeance against COVID · procedurally generated host</div>
+    <div class="date">March 2020</div>
     <h1>Fuck COVID</h1>
-    <p class="lede">COVID took enough. Now you are the immune system. Pick a cell, hunt the virus through three organs and into the lungs, clear every cluster of infected cells, and destroy the super-spreader before the viral load overwhelms the host.</p>
-    <div class="sect"><span class="label">Choose your immune cell</span><div class="classes" id="classes"></div></div>
-    <label for="seed">Host seed</label>
-    <div class="row"><input id="seed" autocomplete="off" spellcheck="false"><button class="ghost" id="reroll" type="button">New host</button></div>
-    <div class="sect"><span class="label">Route through this host</span><div class="route" id="route"></div></div>
-    <div class="sect"><span class="label">Host condition</span><div class="cond" id="cond"></div></div>
-    <div class="sect"><span class="label">Variants detected in this host</span><div class="strains" id="briefing"></div></div>
-    <div class="keys" id="keysDesk">
-      <kbd>Mouse</kbd><span>Look and aim</span>
-      <kbd>Left click</kbd><span>Fire your cell's weapon</span>
-      <kbd>WASD</kbd><span>Swim. Space and C move straight up and down</span>
-      <kbd>Shift · right click</kbd><span>Dash. Shakes off anything clinging to you</span>
-      <kbd>Q · E</kbd><span>Abilities, once you evolve them</span>
-      <kbd>Touch to engulf</kbd><span>Small virions, and big ones you have weakened, heal you</span>
-      <kbd>Esc</kbd><span>Pause</span>
-      <kbd>Viral load</kbd><span>At 25, 50 and 75% the host gets sicker and waves of virions hunt you. Kills push it back down.</span>
-    </div>
-    <div class="keys" id="keysTouch" hidden>
-      <kbd>Left thumb</kbd><span>Drag to swim</span>
-      <kbd>Right thumb</kbd><span>Drag to look and aim</span>
-      <kbd>Buttons</kbd><span>Fire, dash, and your Q and E abilities</span>
-      <kbd>Touch to engulf</kbd><span>Small virions, and big ones you have weakened, heal you</span>
-      <kbd>Viral load</kbd><span>At 25, 50 and 75% the host gets sicker and waves of virions hunt you. Kills push it back down.</span>
-    </div>
-    <div class="settings">
-      <label for="sens">Look speed <input type="range" id="sens" min="0.3" max="2.5" step="0.05" value="1"></label>
-      <label for="inv"><input type="checkbox" id="inv"> Invert vertical look</label>
-    </div>
-    <button class="primary" id="go" type="button">Start the counterattack</button>
+    <div class="ticker" id="ticker">Lockdown announced · Streets empty · Graduation cancelled · Stay home ·</div>
+    <p>You graduated into an empty world. Now the virus is in the lungs, and this time you are the immune system.</p>
+    <p class="small">Place macrophages beside the airway. They eat any virus that comes close. Stop the Alpha variant before it reaches the alveoli.</p>
+    <button class="primary" id="play">Fight back</button>
   </div>
 </div>
 
-<div class="screen" id="loading" hidden>
+<div class="screen" id="end" hidden>
   <div class="card">
-    <div class="eyebrow" id="loadNum">Migrating through the bloodstream</div>
-    <h2 id="loadName">Lung</h2>
-    <p class="lede" id="loadHz"></p>
-    <div class="eyebrow" id="loadStatus">Mapping tissue…</div>
+    <div class="date" id="endDate"></div>
+    <h1 id="endTitle"></h1>
+    <p id="endText"></p>
+    <button class="primary" id="again">Play again</button>
   </div>
 </div>
 
-<div class="screen" id="pause" hidden>
-  <div class="card">
-    <div class="eyebrow">Paused</div>
-    <h2>Holding position</h2>
-    <div class="sect"><span class="label">Your build</span><dl class="build" id="buildList"></dl></div>
-    <div class="settings">
-      <label for="sens2">Look speed <input type="range" id="sens2" min="0.3" max="2.5" step="0.05" value="1"></label>
-      <label for="inv2"><input type="checkbox" id="inv2"> Invert vertical look</label>
-      <button class="ghost" id="mute" type="button">Sound on</button>
-    </div>
-    <div class="row"><button class="primary" id="resume" type="button">Resume</button><button class="ghost" id="quit" type="button">Abandon this host</button></div>
-  </div>
-</div>
-
-<div class="screen" id="levelup" hidden>
-  <div class="card">
-    <div class="eyebrow" id="lvlEyebrow">Level 1</div>
-    <h2 id="lvlTitle">Your cell is adapting</h2>
-    <div class="muts" id="muts"></div>
-  </div>
-</div>
-
-<div class="screen" id="over" hidden>
-  <div class="card">
-    <div class="eyebrow" id="overEyebrow">Outcome</div>
-    <h2 id="overTitle">Host recovered</h2>
-    <p class="lede" id="overText"></p>
-    <dl class="stats" id="overStats"></dl>
-    <div class="row"><button class="primary" id="again" type="button">Replay this host</button><button class="ghost" id="newHost" type="button">New host</button></div>
-  </div>
-</div>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-(function(){
+(()=>{
 'use strict';
-const $=s=>document.querySelector(s);
-const TAU=Math.PI*2,V3=THREE.Vector3,MR=Math.random;
-const clamp=(v,a,b)=>v<a?a:v>b?b:v;
-const rv=(R,a,b)=>a+(b-a)*R();
-const YAX=new V3(0,1,0);
-const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const isTouch=matchMedia('(pointer:coarse)').matches;
-function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+// ---------- tuning ----------
+const COLS=16, ROWS=10;
+const START_ENERGY=120, START_LIVES=20, WAVES=8;
+const MAC={name:'Macrophage',cost:50,range:2.3,dmg:7,rate:.55,sell:.7};
+const ALPHA={name:'Alpha',hp:22,speed:1.25,reward:6,r:.28};
+// Airway path in grid cells: enters from the trachea (top left), branches down into the alveoli (bottom right).
+const PATH=[[-1,1],[4,1],[4,4],[1,4],[1,8],[7,8],[7,3],[11,3],[11,6],[14,6],[14,8],[16.5,8]];
 
-/* ================= seeded randomness ================= */
-function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-function hashStr(s){let h=1779033703^s.length;for(let i=0;i<s.length;i++){h=Math.imul(h^s.charCodeAt(i),3432918353);h=h<<13|h>>>19}h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);return(h^h>>>16)>>>0}
-function makeNoise(rand){
-  const perm=new Uint8Array(512),vals=new Float32Array(256),p=[];
-  for(let i=0;i<256;i++)p.push(i);
-  for(let i=255;i>0;i--){const j=Math.floor(rand()*(i+1));const t=p[i];p[i]=p[j];p[j]=t}
-  for(let i=0;i<512;i++)perm[i]=p[i&255];
-  for(let i=0;i<256;i++)vals[i]=rand()*2-1;
-  return function(x,y,z){
-    const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z);
-    const fx=x-X,fy=y-Y,fz=z-Z;
-    const u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy),w=fz*fz*(3-2*fz);
-    const xi=X&255,yi=Y&255,zi=Z&255;
-    const h=(a,b,c)=>vals[perm[perm[perm[xi+a]+yi+b]+zi+c]];
-    const l=(a,b,t)=>a+(b-a)*t;
-    return l(l(l(h(0,0,0),h(1,0,0),u),l(h(0,1,0),h(1,1,0),u),v),l(l(h(0,0,1),h(1,0,1),u),l(h(0,1,1),h(1,1,1),u),v),w);
-  };
-}
-function fbm(n,x,y,z,o){let s=0,a=.5,f=1,t=0;for(let i=0;i<o;i++){s+=a*n(x*f,y*f,z*f);t+=a;a*=.5;f*=2.03}return s/t}
-function shuffle(arr,R){const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));const t=a[i];a[i]=a[j];a[j]=t}return a}
-function randUnit(out,R){R=R||MR;const z=R()*2-1,a=R()*TAU,s=Math.sqrt(1-z*z);return(out||new V3()).set(Math.cos(a)*s,z,Math.sin(a)*s)}
-function randomSeed(){const w=['aorta','venule','marrow','lymph','plasma','sinus','portal','femoral','carotid','jugular','renal','hepatic','splenic','basilar','alveolus','ileum'];return w[Math.floor(MR()*w.length)]+'-'+(100+Math.floor(MR()*900))}
+// ---------- state ----------
+const $=id=>document.getElementById(id);
+const cv=$('c'), cx=cv.getContext('2d');
+let S; // game state
+let tile=40, offX=0, offY=0, dpr=1;
+let placing=false, hover=null, selected=null, speed=1, last=0;
 
-/* ================= game data ================= */
-const ORGANS={
-  lung:{name:'Lung',css:'#ffb3c0',fog:0x4a1c28,fogD:.0085,hemi:[0xffc4cc,0x2a0810,.34],light:1.05,deep:[.42,.1,.15],base:[.78,.38,.42],vein:[.5,.06,.13],spot:[.92,.7,.72],noise:'soft',motes:0xffe4ea,
-    hazard:'Breathing gusts shove everything through the airways. This is where the virus hits hardest.'},
-  liver:{name:'Liver',css:'#e0875a',fog:0x200a06,fogD:.0115,hemi:[0xffb38a,0x1a0502,.36],light:1.25,deep:[.22,.04,.03],base:[.52,.15,.09],vein:[.14,.02,.02],spot:[.72,.45,.2],noise:'lobular',motes:0xffc890,
-    hazard:'Glowing bile pools slow you down and burn your membrane.'},
-  brain:{name:'Brain',css:'#b9b2ff',fog:0x16122e,fogD:.009,hemi:[0xc8c8ff,0x1c1430,.5],light:1.35,deep:[.24,.19,.3],base:[.6,.53,.66],vein:[.5,.06,.12],spot:[.8,.68,.8],noise:'gyri',motes:0xa8d8ff,
-    hazard:'Neurons charge up and discharge. Keep clear when they glow, or lure virions into them.'},
-  gut:{name:'Intestine',css:'#ffb070',fog:0x2c1306,fogD:.0095,hemi:[0xffcf9a,0x2a0c04,.36],light:1.2,deep:[.4,.12,.07],base:[.8,.42,.26],vein:[.6,.14,.1],spot:[.92,.66,.44],noise:'villi',motes:0xffd9a8,
-    hazard:'Peristaltic waves sweep the gut. The blue flora are friendly: shooting them inflames the host.'},
-  kidney:{name:'Kidney',css:'#ff7f9e',fog:0x25040f,fogD:.011,hemi:[0xff9ab0,0x200008,.36],light:1.25,deep:[.26,.02,.08],base:[.68,.13,.23],vein:[.35,.03,.15],spot:[.9,.45,.55],noise:'soft2',motes:0xffb0c4,
-    hazard:'Filtration drains pull in anything nearby. Virions get filtered out. You get hurt.'}
-};
-const ROLES={
-  swarmer:{label:'Swarmer',desc:'Tiny and fast. Arrives in packs.',r:[.5,.66],hp:10,speed:12,dmg:5,xp:2,weight:1.3},
-  lunger:{label:'Lunger',desc:'Winds up, then lunges at you.',r:[1.05,1.35],hp:42,speed:7,dmg:16,xp:6,weight:.8},
-  spitter:{label:'Shedder',desc:'An infected cell that keeps its distance and sprays virus particles.',r:[.9,1.15],hp:30,speed:6.5,dmg:10,xp:6,weight:.7},
-  latcher:{label:'Latcher',desc:'Clings to your membrane and drains it. Dash to shake it off.',r:[.6,.75],hp:16,speed:10,dmg:4,xp:4,weight:.7},
-  tank:{label:'Clump',desc:'Huge and slow. Absorbs smaller virions to heal.',r:[2.2,2.8],hp:170,speed:4.2,dmg:20,xp:16,weight:.3},
-  splitter:{label:'Splitter',desc:'Bursts into new virions when killed.',r:[1.1,1.3],hp:34,speed:5.5,dmg:10,xp:5,weight:.7}
-};
-const SHAPE_LABEL={coccus:'Coccus',bacillus:'Rod',spirillum:'Spiral',virion:'Virion',amoeboid:'Amoeboid',corona:'Coronavirus',infected:'Infected cell',cluster:'Virion clump'};
-const GREEK=['Alpha','Beta','Gamma','Delta','Epsilon','Zeta','Eta','Theta','Iota','Kappa','Lambda','Mu','Omicron','Sigma','Omega'];
-const CELLS={
-  neutrophil:{name:'Neutrophil',weapon:'Oxidative bolts',blurb:'Fast first responder. Rapid fire and a quick dash.',col:0xc4f4ff,nuc:0x7c4cc9,bolt:0x6fe4ff,r:1.25,mod:s=>{s.rate*=1.2;s.speed*=1.08;s.maxHp=90}},
-  macrophage:{name:'Macrophage',weapon:'Digestive bolts',blurb:'Big eater. Tough and slow, hits hard, swallows bigger virions.',col:0xffd2a8,nuc:0xb0532a,bolt:0xffb070,r:1.6,mod:s=>{s.maxHp=150;s.speed*=.85;s.dmg*=1.5;s.rate*=.65;s.engHeal+=6;s.weak+=.15;s.reach+=.8}},
-  tcell:{name:'Killer T cell',weapon:'Perforin bolts',blurb:'Assassin. Shreds infected cells, shots pierce, but fragile.',col:0xc8ffb0,nuc:0x2f8a3a,bolt:0x9cff7a,r:1.1,mod:s=>{s.maxHp=80;s.nestMul=2.5;s.pierce+=1;s.speed*=1.05}},
-  bcell:{name:'B cell',weapon:'Antibody bolts',blurb:'Antibody factory. Homing shots tag virions for extra damage.',col:0xfff0a8,nuc:0x3a5fc9,bolt:0xffe36a,r:1.2,mod:s=>{s.maxHp=95;s.homing+=1;s.markAll=1;s.dmg*=.85}}
-};
-const SYL=['vor','kal','mir','thex','ul','pra','sen','dro','quil','bae','nyx','ost','fer','lum','zan','tor','gly','cyr','hel','ped','mor','vex'];
-const SUFFIX={coccus:['ococcus','ococca'],bacillus:['obacter','ella','obacillus'],spirillum:['ospira','onema'],virion:['ovirus','ophage'],amoeboid:['amoeba','oplasma']};
-const SPECIES=['vorax','lenta','furiosa','obscura','mordax','fugax','tenax','rapax','pallida','sanguinis','errans','gemmata','vagans','acerba'];
-const HUES=[.12,.19,.27,.36,.44,.74,.8,.87];
-const CONDS=[
-  {id:'fever',name:'Fever',desc:'Everything moves 15% faster, you included.'},
-  {id:'abx',name:'Antiviral course',desc:'Virions have 25% less health, but the virus fights back and viral load rises 20% faster.'},
-  {id:'immuno',name:'Immunocompromised',desc:'Your membrane never repairs on its own, but you gain 40% more biomass.'},
-  {id:'adren',name:'Adrenaline',desc:'Dashes recharge twice as fast. Your membrane starts 20 lower.'},
-  {id:'vacc',name:'Vaccinated',desc:'Vaccine antibodies tag one variant, so it takes double damage.'},
-  {id:'hypoxia',name:'Low oxygen',desc:'Organs are murkier, but virions move 10% slower.'}
-];
-const pct=v=>Math.round(v*100)+'%';
-const STATM=[
-  {id:'mpo',kind:'weapon',name:'Myeloperoxidase',max:5,vals:[.2,.35,.55],desc:v=>`Bolts deal ${pct(v)} more damage.`,apply:(s,v)=>s.dmg*=1+v},
-  {id:'rapid',kind:'weapon',name:'Rapid oxidation',max:4,vals:[.15,.25,.4],desc:v=>`Fire ${pct(v)} faster.`,apply:(s,v)=>s.rate*=1+v},
-  {id:'spread',kind:'weapon',name:'Split burst',max:3,vals:[1,1,2],desc:v=>`Fire ${v} extra bolt${v>1?'s':''} in a spread.`,apply:(s,v)=>s.multishot+=v},
-  {id:'pierce',kind:'weapon',name:'Piercing radicals',max:3,vals:[1,2,3],desc:v=>`Bolts pass through ${v} more target${v>1?'s':''}.`,apply:(s,v)=>s.pierce+=v},
-  {id:'homing',kind:'weapon',name:'Chemotactic bolts',max:2,vals:[1,1.5,2.2],desc:v=>v>1?`Bolts curve hard toward virions (strength ${v}).`:'Bolts curve toward the nearest virion.',apply:(s,v)=>s.homing+=v},
-  {id:'volatile',kind:'weapon',name:'Volatile bolts',max:3,vals:[2.4,3.2,4.2],desc:v=>run.stats.splash?`Bolt explosions grow by ${(v*.4).toFixed(1)} units.`:`Bolts burst on impact, splashing everything within ${v.toFixed(1)} units.`,apply:(s,v)=>s.splash=s.splash?s.splash+v*.4:v},
-  {id:'hp',kind:'passive',name:'Thick membrane',max:4,vals:[20,35,55],desc:v=>`+${v} maximum membrane, repaired straight away.`,apply:(s,v)=>{s.maxHp+=v;run.hp=Math.min(s.maxHp,run.hp+v)}},
-  {id:'regen',kind:'passive',name:'Membrane repair',max:3,vals:[1.6,2.2,3],desc:v=>`Repair ${v}× as fast, and start sooner after a hit.`,apply:(s,v)=>{s.regen*=v;s.regenDelay*=.75}},
-  {id:'flag',kind:'passive',name:'Flagellar motor',max:3,vals:[.1,.16,.25],desc:v=>`Swim ${pct(v)} faster.`,apply:(s,v)=>s.speed*=1+v},
-  {id:'dash',kind:'passive',name:'ATP reserves',max:2,vals:[1,1,2],desc:(v,r)=>`+${v} dash charge${v>1?'s':''}${r>0?', and dashes recharge 30% faster':''}.`,apply:(s,v,r)=>{s.dashMax+=v;if(r>0)s.dashRe*=1.3}},
-  {id:'pseudo',kind:'passive',name:'Pseudopodia',max:2,vals:[.1,.15,.22],desc:v=>`Engulf virions below ${Math.round((run.stats.weak+v)*100)}% health, and reach farther.`,apply:(s,v)=>{s.weak+=v;s.reach+=.5}},
-  {id:'lysos',kind:'passive',name:'Efficient lysosomes',max:3,vals:[4,7,11],desc:v=>`Engulfing heals ${v} more membrane.`,apply:(s,v)=>s.engHeal+=v},
-  {id:'ifn',kind:'passive',name:'Interferon signal',max:2,vals:[.15,.22,.32],desc:v=>`Viral load rises ${pct(v)} slower.`,apply:(s,v)=>s.infMul*=1-v},
-  {id:'opso',kind:'passive',name:'Opsonins',max:3,vals:[.15,.25,.4],desc:v=>`Virions take ${pct(v)} more damage from everything.`,apply:(s,v)=>s.vuln*=1+v},
-  {id:'chemo',kind:'passive',name:'Chemotaxis',max:1,vals:[1,1,1],desc:()=>'See virions, their attacks and infected clusters through tissue.',apply:s=>s.chemo=1}
-];
-const ABILS={
-  net:{name:'Extracellular trap',short:'trap',cd:l=>10-l,
-    variants:{sticky:{name:'Sticky',desc:'Throw a DNA net that holds virions in place. Held virions take 30% more damage.'},
-      volatile:{name:'Volatile',desc:'Throw a DNA net that holds virions, then detonates when it dissolves.'},
-      gravity:{name:'Gravity',desc:'Throw a DNA net that drags virions into its centre.'}},
-    evos:{lattice:{name:'Web lattice',desc:'Throw three nets in a fan.'},lysing:{name:'Lysing net',desc:'Held virions below 35% health are destroyed outright.'}}},
-  burst:{name:'Cytokine burst',short:'burst',cd:l=>10-l*1.2,
-    variants:{shock:{name:'Shock',desc:'Blast nearby virions away and stun them. Shakes off latchers and clears toxin.'},
-      frost:{name:'Frost',desc:'Freeze nearby virions for twice as long, with less push. Shakes off latchers and clears toxin.'},
-      shrapnel:{name:'Shrapnel',desc:'Shove virions back and fire a ring of bolts in every direction.'}},
-    evos:{echo:{name:'Echo',desc:'Every burst fires a second time 0.6 s later.'},purge:{name:'Purge',desc:'Each virion caught lowers viral load by 1%, up to 8% per burst.'}}},
-  vortex:{name:'Phagocytic vortex',short:'vortex',cd:l=>15-l*1.5,
-    variants:{maw:{name:'Maw',desc:'Pull virions in. For a few seconds you can engulf anything you touch.'},
-      siphon:{name:'Siphon',desc:'Pull virions in and engulf anything. Each engulf extends the vortex and heals 4 more.'},
-      singularity:{name:'Singularity',desc:'Throw a vortex that sucks virions into a crushing point.'}},
-    evos:{horizon:{name:'Event horizon',desc:'60% wider pull that drags brutes as hard as anything else.'},gluttony:{name:'Gluttony',desc:'While active, everything you engulf or kill gives double biomass and healing.'}}},
-  degran:{name:'Degranulation',short:'granules',cd:l=>12-l,
-    variants:{toxic:{name:'Toxic',desc:'Release granules that burn everything around you for a few seconds.'},
-      corrosive:{name:'Corrosive',desc:'Release a wide cloud that makes virions take 40% more damage, with a light burn.'},
-      nova:{name:'Nova',desc:'Charge for a second, then release a huge blast around you.'}},
-    evos:{linger:{name:'Lingering',desc:'The cloud lasts twice as long. Nova fires twice.'},pyro:{name:'Pyroptosis',desc:'Virions killed by your granules explode and damage their neighbours.'}}}
-};
-const WFORMS={
-  chain:{name:'Arc discharge',desc:'Every hit arcs to two more virions nearby for 60% damage.'},
-  acid:{name:'Acid bolts',desc:'Bolts leave a pool of acid where they land that burns anything inside for 3 s.'},
-  lance:{name:'Peroxide lance',desc:'Fire slower, heavier bolts that hit 2.6× harder and pierce everything.'},
-  scatter:{name:'Granule scatter',desc:'A short-range spray of five pellets per shot, plus two more per Split burst.'}
-};
-const SYNS=[
-  {id:'seeker',name:'Seeker swarm',req:['homing','volatile'],desc:'Virions killed by your bolts release two homing micro-bolts.'},
-  {id:'resp',name:'Respiratory burst',req:['mpo','rapid'],desc:'Every sixth shot is a heavy bolt with triple damage.'},
-  {id:'ram',name:'Battering membrane',req:['dash','hp'],desc:'Dashing through virions deals heavy damage and throws them aside.'},
-  {id:'barbed',name:'Barbed lattice',req:['net','degran'],desc:'Your nets burn everything they hold.'},
-  {id:'feedback',name:'Feedback loop',req:['burst','regen'],desc:'Taking a hit releases a free small cytokine burst, at most once every 4 s.'},
-  {id:'phagolys',name:'Phagolysosome',req:['vortex','lysos'],desc:'Every engulf takes 1.5 s off all ability cooldowns.'},
-  {id:'cascade',name:'Antibody cascade',req:['opso','chemo'],desc:'Bolts mark virions. Marked virions take 25% more damage and burst when they die.'},
-  {id:'defense',name:'Systemic defense',req:['ifn','regen'],desc:'Destroying an infected cluster heals 30 membrane and lowers viral load by 8% more.'},
-  {id:'chainrx',name:'Chain reaction',req:['w:chain','volatile'],desc:'Arcs jump to two more targets, and every jump explodes.'},
-  {id:'corrode',name:'Corrosive pools',req:['w:acid','opso'],desc:'Virions standing in acid take 50% more damage from everything.'},
-  {id:'overpen',name:'Overpenetration',req:['w:lance','pierce'],desc:'Lance bolts gain 20% damage for every virion they pass through.'},
-  {id:'pointblank',name:'Point blank',req:['w:scatter','flag'],desc:'Pellets deal 70% more damage to virions within 9 units.'}
-];
-const STAGES=[
-  {name:'Contained',desc:''},
-  {name:'Viremia',desc:'The virus has reached the blood. Virions hit harder, and waves will hunt you down.'},
-  {name:'Cytokine storm',desc:'Virions are tougher and faster, and the waves come more often. The tissue is clouding over.'},
-  {name:'Critical',desc:'Your membrane is failing and virions are frenzied. Push the viral load down before it reaches 100%.'}
-];
-const STAGE_COL=['#b9f24c','#e9e24a','#ff9a4a','#ff5468'];
-const STAGE_HURT=[1,1.12,1.25,1.5],STAGE_TOUGH=[1,1.15,1.3,1.45],WAVE_IV=[0,42,28,17];
-function stageOf(v){return v>=75?3:v>=50?2:v>=25?1:0}
-const BASE_STATS=()=>({nestMul:1,markAll:0,dmg:1,rate:1,multishot:0,pierce:0,homing:0,splash:0,maxHp:100,regen:3,regenDelay:4,speed:1,dashMax:2,dashRe:1,weak:.3,reach:0,engHeal:3,infMul:1,vuln:1,chemo:0});
-
-/* ================= run generation ================= */
-function genStrains(seed){
-  const R=mulberry32(hashStr(seed+'#strains'));
-  const roles=['swarmer',...shuffle(['lunger','spitter','latcher','tank','splitter'],R).slice(0,4)];
-  const shapes=roles.map(r=>r==='spitter'?'infected':r==='tank'?'cluster':'corona');
-  const greek=shuffle(GREEK,R),AL='BCDGHJKLNPQRXYZ';
-  const hues=shuffle(HUES,R);
-  return roles.map((role,i)=>{
-    const ro=ROLES[role],shape=shapes[i];
-    const name=greek[i]+' '+AL[Math.floor(R()*AL.length)]+AL[Math.floor(R()*AL.length)]+'.'+(1+Math.floor(R()*9));
-    const hue=hues[i],jit=()=>.88+R()*.24;
-    return {i,role,shape,name,hue,css:`hsl(${Math.round(hue*360)} 80% 60%)`,color:new THREE.Color().setHSL(hue,.8,.55),
-      rMin:ro.r[0],rMax:ro.r[1],hp:ro.hp*jit(),speed:ro.speed*jit(),dmg:ro.dmg,xp:ro.xp,weight:ro.weight,geoSeed:Math.floor(R()*1e9),variant:R()};
-  });
-}
-function genRun(seed){
-  const R=mulberry32(hashStr(seed+'#run'));
-  const route=shuffle(Object.keys(ORGANS).filter(k=>k!=='lung'),R).slice(0,3).concat('lung');
-  const strains=genStrains(seed);
-  const cond=CONDS[Math.floor(R()*CONDS.length)];
-  const vacc=cond.id==='vacc'?1+Math.floor(R()*4):-1;
-  const organStrains=route.map((o,i)=>i===3?[0,1,2,3,4]:[0,...shuffle([1,2,3,4],R).slice(0,2)]);
-  const hueShift=route.map(()=>(R()-.5)*.05);
-  return {seed,route,strains,cond,vacc,organStrains,hueShift};
+const pathCells=new Set();
+(function markPath(){
+  for(let i=0;i<PATH.length-1;i++){
+    let [x0,y0]=PATH[i],[x1,y1]=PATH[i+1];
+    const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0))*4;
+    for(let k=0;k<=n;k++){const x=Math.round(x0+(x1-x0)*k/n),y=Math.round(y0+(y1-y0)*k/n);if(x>=0&&x<COLS)pathCells.add(x+','+y)}
+  }
+})();
+const segLen=[];let pathLen=0;
+for(let i=0;i<PATH.length-1;i++){const d=Math.hypot(PATH[i+1][0]-PATH[i][0],PATH[i+1][1]-PATH[i][1]);segLen.push(d);pathLen+=d}
+function posAt(dist){
+  let d=dist;
+  for(let i=0;i<segLen.length;i++){
+    if(d<=segLen[i]){const t=d/segLen[i];return{x:PATH[i][0]+(PATH[i+1][0]-PATH[i][0])*t+.5,y:PATH[i][1]+(PATH[i+1][1]-PATH[i][1])*t+.5}}
+    d-=segLen[i];
+  }
+  const p=PATH[PATH.length-1];return{x:p[0]+.5,y:p[1]+.5};
 }
 
-/* ================= geometry helpers ================= */
-const tA=new V3(),tB=new V3(),tC=new V3(),tD=new V3(),tF=new V3(),tG=new V3(),tL=new V3(),tP=new V3();
-const M4=new THREE.Matrix4(),QA=new THREE.Quaternion(),QB=new THREE.Quaternion(),SCL=new V3(),COL=new THREE.Color();
-function mergeGeos(list){
-  let total=0;
-  const gs=list.map(g=>{const t=g.userData.tint==null?1:g.userData.tint;const ng=g.index?g.toNonIndexed():g;if(!ng.attributes.normal)ng.computeVertexNormals();ng.userData.tint=t;total+=ng.attributes.position.count;return ng});
-  const pos=new Float32Array(total*3),nor=new Float32Array(total*3),col=new Float32Array(total*3);let o=0;
-  for(const g of gs){const c=g.attributes.position.count;pos.set(g.attributes.position.array,o*3);nor.set(g.attributes.normal.array,o*3);col.fill(g.userData.tint,o*3,(o+c)*3);o+=c}
-  const m=new THREE.BufferGeometry();
-  m.setAttribute('position',new THREE.BufferAttribute(pos,3));
-  m.setAttribute('normal',new THREE.BufferAttribute(nor,3));
-  m.setAttribute('color',new THREE.BufferAttribute(col,3));
-  m.computeBoundingSphere();return m;
+function newGame(){
+  S={energy:START_ENERGY,lives:START_LIVES,wave:0,towers:[],viruses:[],fx:[],spawnQ:0,spawnT:0,waveOn:false,over:false,won:false,time:0};
+  selected=null;placing=false;ui();
 }
-function lumpify(geo,n,amt,freq,off){
-  const p=geo.attributes.position,v=new V3();
-  for(let i=0;i<p.count;i++){
-    v.fromBufferAttribute(p,i);const l=v.length()||1;const nx=v.x/l,ny=v.y/l,nz=v.z/l;
-    const d=1+amt*fbm(n,nx*freq+off,ny*freq+off*.3,nz*freq,3);
-    p.setXYZ(i,nx*l*d,ny*l*d,nz*l*d);
-  }
-  geo.computeVertexNormals();return geo;
+function waveSpec(w){return{count:6+w*3,hp:ALPHA.hp*(1+.28*(w-1)),gap:Math.max(.45,1.1-w*.07)}}
+function startWave(){
+  if(S.waveOn||S.over||S.wave>=WAVES)return;
+  S.wave++;const sp=waveSpec(S.wave);
+  S.spawnQ=sp.count;S.spawnT=0;S.waveHp=sp.hp;S.gap=sp.gap;S.waveOn=true;
+  tip(`Wave ${S.wave}: Alpha variant incoming.`);ui();
 }
-class Helix extends THREE.Curve{
-  constructor(turns,rad,len){super();this.turns=turns;this.rad=rad;this.len=len}
-  getPoint(t,target=new V3()){const a=t*this.turns*TAU;const k=.7+.3*Math.sin(Math.PI*t);return target.set(Math.cos(a)*this.rad*k,(t-.5)*this.len,Math.sin(a)*this.rad*k)}
+function canBuild(x,y){
+  if(x<0||y<0||x>=COLS||y>=ROWS)return false;
+  if(pathCells.has(x+','+y))return false;
+  return !S.towers.some(t=>t.x===x&&t.y===y);
 }
-function capsuleGeo(rr,seg){
-  const h=1-rr,pts=[];
-  for(let i=0;i<=8;i++){const a=-Math.PI/2+i/8*Math.PI/2;pts.push(new THREE.Vector2(rr*Math.cos(a),-h+rr*Math.sin(a)))}
-  for(let i=0;i<=8;i++){const a=i/8*Math.PI/2;pts.push(new THREE.Vector2(rr*Math.cos(a),h+rr*Math.sin(a)))}
-  return new THREE.LatheGeometry(pts,seg||18);
+function build(x,y){
+  if(!canBuild(x,y)||S.energy<MAC.cost)return false;
+  S.energy-=MAC.cost;S.towers.push({x,y,cd:0,target:null,eat:0});ui();return true;
 }
-function coronaParts(R,n,spikes,len,body,lump){
-  const parts=[],b=lumpify(new THREE.SphereGeometry(body,22,16),n,lump,2.4,R()*9);b.userData.tint=.42;parts.push(b);
-  const ga=Math.PI*(3-Math.sqrt(5)),rot=new THREE.Matrix4(),q=new THREE.Quaternion(),d=new V3();
-  for(let i=0;i<spikes;i++){
-    const y=1-(i+.5)/spikes*2,r=Math.sqrt(1-y*y),a=i*ga+R()*.3;
-    d.set(Math.cos(a)*r,y,Math.sin(a)*r).normalize();q.setFromUnitVectors(YAX,d);rot.makeRotationFromQuaternion(q);
-    const L=len*(.8+R()*.4),c1=body*.96+L/2,c2=body*.96+L+.05;
-    const st=new THREE.CylinderGeometry(.028,.045,L,5);st.applyMatrix4(rot);st.translate(d.x*c1,d.y*c1,d.z*c1);parts.push(st);
-    const hd=new THREE.ConeGeometry(.1,.17,6);hd.rotateX(Math.PI);hd.applyMatrix4(rot);hd.translate(d.x*c2,d.y*c2,d.z*c2);parts.push(hd);
-  }
-  return parts;
-}
-function buildPathogenGeo(s){
-  const R=mulberry32(s.geoSeed),n=makeNoise(R),parts=[];
-  if(s.shape==='corona'){
-    parts.push(...coronaParts(R,n,Math.round(26+s.variant*22),.24+s.variant*.14,.68,.08+s.variant*.08));
-  }else if(s.shape==='infected'){
-    const b=lumpify(new THREE.SphereGeometry(1,32,22),n,.3,1.8,3);b.userData.tint=.55;parts.push(b);
-    const k=7+Math.floor(R()*4);
-    for(let j=0;j<k;j++){const d=randUnit(null,R),sub=coronaParts(R,n,10,.1,.2,.05);sub.forEach(g=>{g.translate(d.x*.95,d.y*.95,d.z*.95);parts.push(g)})}
-  }else if(s.shape==='cluster'){
-    const offs=[[0,0,0],[.62,.2,.1],[-.55,.3,-.2],[.1,-.55,.45],[-.2,.1,.65],[.25,.45,-.55]];
-    offs.forEach(o=>{coronaParts(R,n,18,.22,.5,.12).forEach(g=>{g.translate(o[0],o[1],o[2]);parts.push(g)})});
-  }else if(s.shape==='coccus'){
-    const k=s.variant<.4?1:s.variant<.75?2:4;
-    const offs=k===1?[[0,0,0]]:k===2?[[0,.48,0],[0,-.48,0]]:[[.36,.36,.36],[-.36,-.36,.36],[-.36,.36,-.36],[.36,-.36,-.36]];
-    const rr=k===1?1:k===2?.6:.55;
-    offs.forEach((o,i)=>{const g=lumpify(new THREE.SphereGeometry(rr,20,14),n,.14,2.2,i*3.1);g.translate(o[0],o[1],o[2]);parts.push(g)});
-  }else if(s.shape==='bacillus'){
-    parts.push(capsuleGeo(.3+s.variant*.12));
-    if(s.variant>.3){
-      const nf=1+Math.floor(R()*3);
-      for(let f=0;f<nf;f++){
-        const a0=R()*TAU,cp=[];
-        for(let j=0;j<7;j++){const y=-.92-j*.26;const w=.12*Math.sin(j*1.4+a0);cp.push(new V3(Math.cos(a0)*(.08+w),y,Math.sin(a0)*(.08+w)+.1*Math.cos(j*1.7)))}
-        parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cp),24,.035,4,false));
-      }
-    }
-  }else if(s.shape==='spirillum'){
-    parts.push(new THREE.TubeGeometry(new Helix(2+s.variant*2.5,.36,2.1),90,.15,8,false));
-  }else if(s.shape==='virion'){
-    parts.push(new THREE.IcosahedronGeometry(.62,1));
-    const ico=new THREE.IcosahedronGeometry(1,0).attributes.position,seen={};
-    for(let i=0;i<ico.count;i++){
-      const d=new V3().fromBufferAttribute(ico,i).normalize();
-      const key=d.x.toFixed(2)+','+d.y.toFixed(2)+','+d.z.toFixed(2);if(seen[key])continue;seen[key]=1;
-      const rot=new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(YAX,d));
-      const st=new THREE.CylinderGeometry(.035,.05,.34,5);st.applyMatrix4(rot);st.translate(d.x*.79,d.y*.79,d.z*.79);parts.push(st);
-      const kn=new THREE.SphereGeometry(.09,8,6);kn.translate(d.x,d.y,d.z);parts.push(kn);
-    }
-  }else{
-    parts.push(lumpify(new THREE.SphereGeometry(1,40,28),n,.42,1.5,0));
-  }
-  return mergeGeos(parts);
-}
-function dotTexture(){
-  const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');
-  const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.4,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)');
-  x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c);
-}
+function sell(t){S.energy+=Math.floor(MAC.cost*MAC.sell);S.towers.splice(S.towers.indexOf(t),1);selected=null;ui()}
 
-/* ================= signed field (air > 0, tissue < 0) ================= */
-const CELL=2.5,PAD=12;
-class Field{
-  constructor(mn,mx,cell){
-    this.cell=cell;this.min=mn.clone();
-    this.nx=Math.ceil((mx.x-mn.x)/cell)+1;this.ny=Math.ceil((mx.y-mn.y)/cell)+1;this.nz=Math.ceil((mx.z-mn.z)/cell)+1;
-    this.nxy=this.nx*this.ny;this.data=new Float32Array(this.nxy*this.nz).fill(-PAD);
-  }
-  span(lo,hi,ax){const m=this.min[ax],c=this.cell,n=ax==='x'?this.nx:ax==='y'?this.ny:this.nz;return[Math.max(0,Math.floor((lo-m)/c)),Math.min(n-1,Math.ceil((hi-m)/c))]}
-  capsule(a,b,ra,rb,carve,K){
-    const pad=Math.max(ra,rb)+K+2;
-    const[i0,i1]=this.span(Math.min(a.x,b.x)-pad,Math.max(a.x,b.x)+pad,'x'),[j0,j1]=this.span(Math.min(a.y,b.y)-pad,Math.max(a.y,b.y)+pad,'y'),[k0,k1]=this.span(Math.min(a.z,b.z)-pad,Math.max(a.z,b.z)+pad,'z');
-    const abx=b.x-a.x,aby=b.y-a.y,abz=b.z-a.z,ab2=abx*abx+aby*aby+abz*abz||1e-6,D=this.data,c=this.cell,m=this.min,dr=rb-ra;
-    for(let k=k0;k<=k1;k++){const pz=m.z+k*c-a.z;for(let j=j0;j<=j1;j++){const py=m.y+j*c-a.y;let id=i0+this.nx*j+this.nxy*k;for(let i=i0;i<=i1;i++,id++){
-      const px=m.x+i*c-a.x;let t=(px*abx+py*aby+pz*abz)/ab2;t=t<0?0:t>1?1:t;
-      const dx=px-abx*t,dy=py-aby*t,dz=pz-abz*t;const v=ra+dr*t-Math.sqrt(dx*dx+dy*dy+dz*dz);const cur=D[id];
-      if(carve){const s=-v,h=Math.max(K-Math.abs(cur-s),0)/K;D[id]=Math.min(cur,s)-h*h*K*.25}
-      else{const h=Math.max(K-Math.abs(cur-v),0)/K;D[id]=Math.max(cur,v)+h*h*K*.25}
-    }}}
-  }
-  ellipsoid(cc,r,sy,K){
-    const pad=r+K+2;
-    const[i0,i1]=this.span(cc.x-pad,cc.x+pad,'x'),[j0,j1]=this.span(cc.y-pad*sy,cc.y+pad*sy,'y'),[k0,k1]=this.span(cc.z-pad,cc.z+pad,'z');
-    const D=this.data,c=this.cell,m=this.min,isy=1/sy;
-    for(let k=k0;k<=k1;k++){const dz=m.z+k*c-cc.z;for(let j=j0;j<=j1;j++){const dy=(m.y+j*c-cc.y)*isy;let id=i0+this.nx*j+this.nxy*k;for(let i=i0;i<=i1;i++,id++){
-      const dx=m.x+i*c-cc.x;const v=r-Math.sqrt(dx*dx+dy*dy+dz*dz);const cur=D[id];
-      const h=Math.max(K-Math.abs(cur-v),0)/K;D[id]=Math.max(cur,v)+h*h*K*.25;
-    }}}
-  }
-  noise(fn,band){
-    const D=this.data,c=this.cell,m=this.min;
-    for(let k=0;k<this.nz;k++){const z=m.z+k*c;for(let j=0;j<this.ny;j++){const y=m.y+j*c;let id=this.nx*j+this.nxy*k;for(let i=0;i<this.nx;i++,id++){const v=D[id];if(v>-band&&v<band)D[id]=v+fn(m.x+i*c,y,z)}}}
-  }
-  sample(x,y,z){
-    const c=this.cell,m=this.min;
-    const fx=(x-m.x)/c,fy=(y-m.y)/c,fz=(z-m.z)/c;
-    if(!(fx>=0&&fy>=0&&fz>=0&&fx<this.nx-1&&fy<this.ny-1&&fz<this.nz-1))return -PAD;
-    const i=fx|0,j=fy|0,k=fz|0,tx=fx-i,ty=fy-j,tz=fz-k;
-    const D=this.data,nx=this.nx,nxy=this.nxy,id=i+nx*j+nxy*k;
-    const a=D[id],b=D[id+1],cc=D[id+nx],d=D[id+nx+1],e=D[id+nxy],f=D[id+nxy+1],g=D[id+nxy+nx],h=D[id+nxy+nx+1];
-    const x0=a+(b-a)*tx,x1=cc+(d-cc)*tx,x2=e+(f-e)*tx,x3=g+(h-g)*tx;
-    const y0=x0+(x1-x0)*ty,y1=x2+(x3-x2)*ty;return y0+(y1-y0)*tz;
-  }
-  grad(x,y,z,out){const e=this.cell*.5;return out.set(this.sample(x+e,y,z)-this.sample(x-e,y,z),this.sample(x,y+e,z)-this.sample(x,y-e,z),this.sample(x,y,z+e)-this.sample(x,y,z-e))}
-}
-function surfaceNets(F){
-  const nx=F.nx,ny=F.ny,nz=F.nz,D=F.data,c=F.cell,m=F.min,nxy=F.nxy,cx=nx-1,cy=ny-1,cxy=cx*cy;
-  const cellV=new Int32Array(cx*cy*(nz-1));
-  const pos=[];let vc=0;
-  const off=[0,1,nx,nx+1,nxy,nxy+1,nxy+nx,nxy+nx+1];
-  const cb=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
-  const E=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
-  const v=new Float32Array(8);
-  for(let k=0;k<nz-1;k++)for(let j=0;j<ny-1;j++){let base=nx*j+nxy*k;for(let i=0;i<nx-1;i++,base++){
-    let mask=0;for(let q=0;q<8;q++){const val=D[base+off[q]];v[q]=val;if(val>0)mask|=1<<q}
-    if(mask===0||mask===255)continue;
-    let sx=0,sy=0,sz=0,cnt=0;
-    for(let e=0;e<12;e++){const a=E[e][0],b=E[e][1];if(((mask>>a)&1)!==((mask>>b)&1)){const t=v[a]/(v[a]-v[b]),A=cb[a],B=cb[b];sx+=A[0]+(B[0]-A[0])*t;sy+=A[1]+(B[1]-A[1])*t;sz+=A[2]+(B[2]-A[2])*t;cnt++}}
-    pos.push(m.x+(i+sx/cnt)*c,m.y+(j+sy/cnt)*c,m.z+(k+sz/cnt)*c);
-    cellV[i+cx*j+cxy*k]=++vc;
-  }}
-  const idx=[];
-  const cid=(i,j,k)=>cellV[i+cx*j+cxy*k]-1;
-  const quad=(a,b,c2,d)=>{if(a<0||b<0||c2<0||d<0)return;idx.push(a,b,c2,a,c2,d)};
-  for(let k=1;k<nz-1;k++)for(let j=1;j<ny-1;j++)for(let i=0;i<nx-1;i++){const id=i+nx*j+nxy*k;if((D[id]>0)!==(D[id+1]>0))quad(cid(i,j-1,k-1),cid(i,j,k-1),cid(i,j,k),cid(i,j-1,k))}
-  for(let k=1;k<nz-1;k++)for(let j=0;j<ny-1;j++)for(let i=1;i<nx-1;i++){const id=i+nx*j+nxy*k;if((D[id]>0)!==(D[id+nx]>0))quad(cid(i-1,j,k-1),cid(i-1,j,k),cid(i,j,k),cid(i,j,k-1))}
-  for(let k=0;k<nz-1;k++)for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const id=i+nx*j+nxy*k;if((D[id]>0)!==(D[id+nxy]>0))quad(cid(i-1,j-1,k),cid(i,j-1,k),cid(i,j,k),cid(i-1,j,k))}
-  return{pos:new Float32Array(pos),idx:new Uint32Array(idx)};
-}
-const NOISE={
-  soft:n=>(x,y,z)=>2.4*fbm(n,x*.055,y*.055,z*.055,3)+.7*n(x*.17,y*.17,z*.17),
-  lobular:n=>(x,y,z)=>2.6*(Math.abs(n(x*.07,y*.07,z*.07))*2.2-.55)+.8*n(x*.2+9,y*.2,z*.2),
-  gyri:n=>(x,y,z)=>{const r=1-Math.abs(fbm(n,x*.045,y*.045,z*.045,2)*1.6);return 4.2*(r*r-.55)+.6*n(x*.18,y*.18,z*.18)},
-  villi:n=>(x,y,z)=>-2.8*Math.max(0,n(x*.17,y*.17,z*.17)*1.6-.15)+1.4*fbm(n,x*.05+3,y*.05,z*.05,2),
-  soft2:n=>(x,y,z)=>2*fbm(n,x*.065,y*.065,z*.065,3)
-};
-
-/* ================= organ layouts ================= */
-function pathFrom(points,o){
-  const curve=new THREE.CatmullRomCurve3(points,false,'centripetal');
-  const len=curve.getLength(),cnt=Math.max(2,Math.ceil(len/2.6)),pts=curve.getSpacedPoints(cnt);
-  const ra=o.ra,rb=o.rb==null?o.ra:o.rb;
-  const rad=pts.map((p,i)=>{let r=ra+(rb-ra)*i/cnt;if(o.ringAmp)r*=1+o.ringAmp*Math.sin(i*len/cnt/(o.ringLen||9)*TAU);return r});
-  return{pts,rad,len};
-}
-function tunnelPath(a,b,R,o){
-  const d=b.clone().sub(a),L=d.length();
-  const side=new V3(-d.z,0,d.x);if(side.lengthSq()<1e-6)side.set(1,0,0);side.normalize();
-  const pts=[a.clone()],n=o.ctrl==null?2:o.ctrl;
-  for(let i=1;i<=n;i++){const t=i/(n+1);pts.push(a.clone().addScaledVector(d,t).addScaledVector(side,(R()-.5)*2*L*(o.wig==null?.25:o.wig)).add(new V3(0,(R()-.5)*L*(o.vy==null?.15:o.vy),0)))}
-  pts.push(b.clone());
-  return pathFrom(pts,o);
-}
-function chamberGraph(R,n,o){
-  const ch=[{c:new V3(0,0,0),r:rv(R,o.rmin,o.rmax),sy:o.sy||1,parent:-1}];
-  let guard=0;
-  while(ch.length<n&&guard++<800){
-    const pi=Math.floor(R()*ch.length),p=ch[pi],a=R()*TAU,dist=rv(R,o.dmin,o.dmax);
-    const c=new V3(p.c.x+Math.cos(a)*dist,clamp(p.c.y+(R()-.5)*o.ySpread,-o.yMax,o.yMax),p.c.z+Math.sin(a)*dist);
-    const r=rv(R,o.rmin,o.rmax);
-    if(ch.some(q=>q.c.distanceTo(c)<q.r+r+o.gap))continue;
-    ch.push({c,r,sy:o.sy||1,parent:pi});
-  }
-  const tu=[],linked=new Set();
-  const link=(a,b)=>{const key=Math.min(a,b)+'-'+Math.max(a,b);if(linked.has(key))return;linked.add(key);tu.push(Object.assign(o.tunnel(ch[a].c,ch[b].c),{a,b}))};
-  ch.forEach((c,i)=>{if(c.parent>=0)link(c.parent,i)});
-  let extra=0;
-  for(let i=0;i<ch.length&&extra<o.loops;i++)for(let j=i+1;j<ch.length&&extra<o.loops;j++){if(ch[i].c.distanceTo(ch[j].c)<o.loopD&&!linked.has(i+'-'+j)&&R()<.5){link(i,j);extra++}}
-  return{ch,tu};
-}
-function genLung(R){
-  const ch=[{c:new V3(0,30,0),r:21,sy:.85}],tu=[],subs=[];
-  function grow(fi,dir,r,depth){
-    const from=ch[fi].c,end=from.clone().addScaledVector(dir,rv(R,46,62));
-    const leaf=depth>=2||(depth===1&&R()<.25),ci=ch.length;
-    if(leaf){
-      const cr=rv(R,13,16);ch.push({c:end,r:cr,sy:1,leaf:true});
-      const k=4+Math.floor(R()*4);
-      for(let s=0;s<k;s++){const d=randUnit(null,R);d.y*=.75;subs.push({c:end.clone().addScaledVector(d,cr*rv(R,.75,1.05)),r:rv(R,7,10)})}
-    }else ch.push({c:end,r:r*1.5+4,sy:1});
-    tu.push(Object.assign(tunnelPath(from,end,R,{ra:r,rb:r*.9,wig:.12,ctrl:1,vy:.05,ringAmp:.07,ringLen:5}),{a:fi,b:ci}));
-    if(!leaf){
-      const ax=YAX.clone().addScaledVector(dir,-dir.y).normalize().applyAxisAngle(dir,(R()-.5)*1.0);
-      for(const s of[-1,1]){const nd=dir.clone().applyAxisAngle(ax,s*rv(R,.5,.8));nd.y=clamp(nd.y-.1,-.5,.3);nd.normalize();grow(ci,nd,Math.max(5.5,r*.8),depth+1)}
-    }
-  }
-  const a0=R()*TAU;
-  for(const s of[0,1]){const a=a0+s*Math.PI+(R()-.5)*.6;grow(0,new V3(Math.cos(a),-.12,Math.sin(a)).normalize(),9.5,0)}
-  return{ch,tu,subs,nestPref:c=>c.leaf,exitPref:c=>c.leaf};
-}
-function genLiver(R){
-  const cols=4,rows=3,sp=66,ch=[],tu=[],pools=[];
-  for(let z=0;z<rows;z++)for(let x=0;x<cols;x++)ch.push({c:new V3((x-(cols-1)/2)*sp+(z%2?sp*.5:0)+rv(R,-9,9),rv(R,-12,12),(z-(rows-1)/2)*sp*.88+rv(R,-7,7)),r:rv(R,17,22),sy:.72});
-  const id=(x,z)=>z*cols+x,cand=[];
-  for(let z=0;z<rows;z++)for(let x=0;x<cols;x++){
-    if(x+1<cols)cand.push([id(x,z),id(x+1,z)]);
-    if(z+1<rows){const o=z%2,x1=x+o-1,x2=x+o;if(x1>=0&&x1<cols)cand.push([id(x,z),id(x1,z+1)]);if(x2>=0&&x2<cols)cand.push([id(x,z),id(x2,z+1)])}
-  }
-  const par=ch.map((_,i)=>i),find=i=>par[i]===i?i:(par[i]=find(par[i]));
-  const edges=[];
-  for(const e of shuffle(cand,R)){const a=find(e[0]),b=find(e[1]);if(a!==b){par[a]=b;edges.push(e)}else if(R()<.35)edges.push(e)}
-  for(const[a,b]of edges){
-    const k=R()<.4?2:1,A=ch[a].c,B=ch[b].c,d=B.clone().sub(A),side=new V3(-d.z,0,d.x).normalize();
-    for(let s=0;s<k;s++){const off=k===2?(s?4.6:-4.6):0;tu.push(Object.assign(tunnelPath(A.clone().addScaledVector(side,off),B.clone().addScaledVector(side,off),R,{ra:rv(R,4.6,5.8),wig:.1,ctrl:2,vy:.1}),{a,b}))}
-  }
-  tu.push(Object.assign(pathFrom([ch[id(0,1)].c,ch[id(1,1)].c,ch[id(2,1)].c,ch[id(3,1)].c],{ra:8,ringAmp:.06,ringLen:12}),{a:id(0,1),b:id(3,1)}));
-  shuffle(ch.map((_,i)=>i).slice(1),R).slice(0,5).forEach(i=>{const c=ch[i];pools.push({c:c.c.clone().add(new V3(rv(R,-6,6),-c.r*c.sy*.42,rv(R,-6,6))),r:rv(R,6.5,9)})});
-  return{ch,tu,pools};
-}
-function genBrain(R){
-  const g=chamberGraph(R,6,{rmin:24,rmax:31,dmin:88,dmax:118,ySpread:36,yMax:36,gap:28,sy:.85,loops:1,loopD:170,
-    tunnel:(a,b)=>tunnelPath(a,b,R,{ra:rv(R,7.2,8.6),wig:.36,ctrl:4,vy:.25,ringAmp:.14,ringLen:7})});
-  const ch=g.ch,tu=g.tu,main=tu.slice();
-  for(let k=0;k<4;k++){
-    const t=main[Math.floor(R()*main.length)],i=Math.floor(rv(R,.3,.7)*t.pts.length),p=t.pts[i];
-    const dir=t.pts[Math.min(i+1,t.pts.length-1)].clone().sub(t.pts[Math.max(i-1,0)]).normalize();
-    const side=new V3().crossVectors(dir,YAX).normalize().multiplyScalar(R()<.5?1:-1);side.y+=(R()-.5)*.5;side.normalize();
-    const end=p.clone().addScaledVector(side,rv(R,48,66));
-    if(ch.some(c=>c.c.distanceTo(end)<c.r+18))continue;
-    ch.push({c:end,r:rv(R,11.5,14),sy:1,dead:true});
-    tu.push(Object.assign(tunnelPath(p,end,R,{ra:6.4,rb:5.8,wig:.3,ctrl:2,ringAmp:.12,ringLen:6}),{a:-1,b:ch.length-1}));
-  }
-  return{ch,tu,neurons:12};
-}
-function genGut(R){
-  const pts=[],n=8,zA=rv(R,60,78);
-  for(let i=0;i<n;i++)pts.push(new V3(-175+i*50+rv(R,-8,8),rv(R,-16,16),(i%2?1:-1)*zA+rv(R,-12,12)));
-  const main=pathFrom(pts,{ra:rv(R,14,15.5),ringAmp:.18,ringLen:8});
-  const ch=[{c:pts[0].clone(),r:19,sy:.9},{c:pts[n-1].clone(),r:19,sy:.9}];
-  const tu=[Object.assign(main,{a:-1,b:-1})];
-  const used=[];
-  for(let k=0;k<5;k++){
-    let si=0,guard=0;
-    do{si=Math.floor(rv(R,.1,.9)*main.pts.length)}while(used.some(u=>Math.abs(u-si)<main.pts.length*.13)&&guard++<40);
-    used.push(si);
-    const p=main.pts[si],t=main.pts[Math.min(si+1,main.pts.length-1)].clone().sub(main.pts[Math.max(si-1,0)]).normalize();
-    const side=new V3().crossVectors(t,YAX).normalize();if(R()<.5)side.negate();side.y+=(R()-.5)*.8;side.normalize();
-    const c=p.clone().addScaledVector(side,rv(R,34,42));
-    ch.push({c,r:rv(R,14,17.5),sy:1,pocket:true});
-    tu.push(Object.assign(pathFrom([p,c],{ra:8,rb:7.2}),{a:-1,b:ch.length-1}));
-  }
-  return{ch,tu,start:0,exit:1,main,nestPref:c=>c.pocket,flora:70};
-}
-function genKidney(R){
-  const g=chamberGraph(R,7,{rmin:19,rmax:23,dmin:76,dmax:100,ySpread:26,yMax:30,gap:26,sy:.9,loops:1,loopD:140,
-    tunnel:(a,b)=>{const dip=new V3(0,-rv(R,38,56),0);return pathFrom([a,a.clone().lerp(b,.28).add(dip),b.clone().lerp(a,.28).add(dip),b],{ra:rv(R,6.2,7.2),ringAmp:.05,ringLen:6})}});
-  const carves=[];
-  g.ch.forEach((c,i)=>{
-    if(i===0)return;
-    const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(R()*6,R()*6,R()*6)),pts=[];
-    for(let s=0;s<=96;s++){const t=s/96*TAU,rr=2+Math.cos(3*t);pts.push(new V3(rr*Math.cos(2*t),rr*Math.sin(2*t),Math.sin(3*t)).multiplyScalar(2.7).applyQuaternion(q).add(c.c))}
-    carves.push({pts,rad:pts.map(()=>1.7),chamber:i});
-  });
-  const drains=shuffle(g.tu.slice(),R).slice(0,3).map(t=>{let lo=0;t.pts.forEach((p,i)=>{if(p.y<t.pts[lo].y)lo=i});return{c:t.pts[lo].clone(),r:15}});
-  return{ch:g.ch,tu:g.tu,carves,drains};
-}
-const GENS={lung:genLung,liver:genLiver,brain:genBrain,gut:genGut,kidney:genKidney};
-
-function los(F,a,b,minF){
-  const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,L=Math.sqrt(dx*dx+dy*dy+dz*dz),n=Math.ceil(L/1.5);
-  for(let s=1;s<n;s++){const t=s/n;if(F.sample(a.x+dx*t,a.y+dy*t,a.z+dz*t)<minF)return false}
-  return true;
-}
-function buildNav(F,L){
-  const nodes=[];
-  const add=(p,minF)=>{if(F.sample(p.x,p.y,p.z)<minF)return;for(const q of nodes)if(q.distanceToSquared(p)<9)return;nodes.push(p.clone())};
-  const dirs=[[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[.7,0,.7],[-.7,0,-.7],[.7,0,-.7],[-.7,0,.7],[0,1,0],[0,-1,0]];
-  L.ch.forEach(c=>{add(c.c,2);for(const f of[.5,.78])dirs.forEach(d=>add(new V3(c.c.x+d[0]*c.r*f,c.c.y+d[1]*c.r*f*.8*(c.sy||1),c.c.z+d[2]*c.r*f),1.8))});
-  L.tu.forEach(t=>{for(let i=0;i<t.pts.length;i+=3)add(t.pts[i],1.2);add(t.pts[t.pts.length-1],1.2)});
-  (L.subs||[]).forEach(s=>add(s.c,2));
-  const N=nodes.length,adj=nodes.map(()=>[]);
-  for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){const d=nodes[i].distanceTo(nodes[j]);if(d<24&&los(F,nodes[i],nodes[j],.7)){adj[i].push([j,d]);adj[j].push([i,d])}}
-  return{nodes,adj,tmpD:new Float32Array(N),order:Array.from({length:N},(_,i)=>i)};
-}
-function dijkstra(nav,src){
-  const N=nav.nodes.length,dist=new Float32Array(N).fill(1e9),done=new Uint8Array(N);
-  if(src<0)return dist;
-  dist[src]=0;
-  for(let it=0;it<N;it++){
-    let u=-1,bd=1e9;for(let i=0;i<N;i++)if(!done[i]&&dist[i]<bd){bd=dist[i];u=i}
-    if(u<0)break;done[u]=1;
-    for(const[v,w]of nav.adj[u]){const nd=bd+w;if(nd<dist[v])dist[v]=nd}
-  }
-  return dist;
-}
-function nearestNode(nav,p,F){
-  const N=nav.nodes.length,d=nav.tmpD,o=nav.order;
-  for(let i=0;i<N;i++)d[i]=nav.nodes[i].distanceToSquared(p);
-  o.sort((a,b)=>d[a]-d[b]);
-  for(let k=0;k<Math.min(6,N);k++)if(los(F,p,nav.nodes[o[k]],.3))return o[k];
-  return o[0];
-}
-
-function buildLayout(run,idx){
-  const type=run.route[idx],def=ORGANS[type],final=idx===3;
-  const R=mulberry32(hashStr(run.seed+'#organ'+idx+type));
-  const L=GENS[type](R),ch=L.ch,start=L.start||0;
-  let exit=L.exit;
-  if(exit==null){let best=-1;ch.forEach((c,i)=>{if(i===start||(L.exitPref&&!L.exitPref(c)))return;const d=c.c.distanceTo(ch[start].c);if(d>best){best=d;exit=i}})}
-  if(final){ch[exit].r=Math.max(ch[exit].r,31);ch[exit].sy=Math.max(ch[exit].sy||1,.9)}
-  const cand=ch.map((c,i)=>i).filter(i=>i!==start&&i!==exit&&(!L.nestPref||L.nestPref(ch[i])));
-  cand.sort((a,b)=>ch[b].c.distanceTo(ch[start].c)-ch[a].c.distanceTo(ch[start].c));
-  const nestCh=[];
-  for(const i of cand){if(nestCh.length>=3)break;if(nestCh.every(j=>ch[j].c.distanceTo(ch[i].c)>45))nestCh.push(i)}
-  for(const i of cand){if(nestCh.length>=3)break;if(!nestCh.includes(i))nestCh.push(i)}
-  // field
-  const mn=new V3(1e9,1e9,1e9),mx=new V3(-1e9,-1e9,-1e9);
-  const ext=(p,r)=>{mn.x=Math.min(mn.x,p.x-r);mn.y=Math.min(mn.y,p.y-r);mn.z=Math.min(mn.z,p.z-r);mx.x=Math.max(mx.x,p.x+r);mx.y=Math.max(mx.y,p.y+r);mx.z=Math.max(mx.z,p.z+r)};
-  ch.forEach(c=>ext(c.c,c.r));L.tu.forEach(t=>t.pts.forEach((p,i)=>ext(p,t.rad[i])));(L.subs||[]).forEach(s=>ext(s.c,s.r));
-  mn.subScalar(PAD+6);mx.addScalar(PAD+6);
-  const F=new Field(mn,mx,CELL);
-  ch.forEach(c=>F.ellipsoid(c.c,c.r,c.sy||1,5));
-  (L.subs||[]).forEach(s=>F.ellipsoid(s.c,s.r,1,4));
-  L.tu.forEach(t=>{for(let i=0;i<t.pts.length-1;i++)F.capsule(t.pts[i],t.pts[i+1],t.rad[i],t.rad[i+1],false,5)});
-  (L.carves||[]).filter(c=>c.chamber!==start&&c.chamber!==exit).forEach(t=>{for(let i=0;i<t.pts.length-1;i++)F.capsule(t.pts[i],t.pts[i+1],t.rad[i],t.rad[i+1],true,2)});
-  const n=makeNoise(R);
-  F.noise(NOISE[def.noise](n),6.5);
-  const nav=buildNav(F,L);
-  const startNode=nearestNode(nav,ch[start].c,F),exitNode=nearestNode(nav,ch[exit].c,F);
-  return{type,def,final,R,L,ch,start,exit,nestCh,F,nav,startNode,exitNode,n,bounds:{mn,mx}};
-}
-function buildWallMesh(lay,hs){
-  const F=lay.F,def=lay.def,n=lay.n;
-  const{pos,idx}=surfaceNets(F);
-  const vc=pos.length/3,nor=new Float32Array(vc*3),col=new Float32Array(vc*3);
-  const C=k=>new THREE.Color().setRGB(def[k][0],def[k][1],def[k][2]).offsetHSL(hs,0,0);
-  const deep=C('deep'),base=C('base'),vein=C('vein'),spot=C('spot'),g=new V3(),tmp=new THREE.Color();
-  for(let v=0;v<vc;v++){
-    const x=pos[v*3],y=pos[v*3+1],z=pos[v*3+2];
-    F.grad(x,y,z,g);const gl=g.length();if(gl>1e-6)g.divideScalar(gl);else g.set(0,1,0);
-    nor[v*3]=g.x;nor[v*3+1]=g.y;nor[v*3+2]=g.z;
-    const ao=clamp(F.sample(x+g.x*4,y+g.y*4,z+g.z*4)/4,0,1);
-    tmp.copy(deep).lerp(base,clamp(fbm(n,x*.035+50,y*.035,z*.035,3)*1.2+.5,0,1));
-    tmp.lerp(vein,(1-clamp(Math.abs(n(x*.045+20,y*.045,z*.045))/.05,0,1))*.75);
-    tmp.lerp(spot,clamp((n(x*.12+70,y*.12,z*.12)-.3)*3,0,1)*.55);
-    const k=.28+.72*ao;col[v*3]=tmp.r*k;col[v*3+1]=tmp.g*k;col[v*3+2]=tmp.b*k;
-  }
-  for(let i=0;i<idx.length;i+=3){
-    const a=idx[i]*3,b=idx[i+1]*3,c=idx[i+2]*3;
-    const e1x=pos[b]-pos[a],e1y=pos[b+1]-pos[a+1],e1z=pos[b+2]-pos[a+2],e2x=pos[c]-pos[a],e2y=pos[c+1]-pos[a+1],e2z=pos[c+2]-pos[a+2];
-    const fx=e1y*e2z-e1z*e2y,fy=e1z*e2x-e1x*e2z,fz=e1x*e2y-e1y*e2x;
-    if(fx*(nor[a]+nor[b]+nor[c])+fy*(nor[a+1]+nor[b+1]+nor[c+1])+fz*(nor[a+2]+nor[b+2]+nor[c+2])<0){const t=idx[i+1];idx[i+1]=idx[i+2];idx[i+2]=t}
-  }
-  const geo=new THREE.BufferGeometry();
-  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
-  geo.setAttribute('normal',new THREE.BufferAttribute(nor,3));
-  geo.setAttribute('color',new THREE.BufferAttribute(col,3));
-  geo.setIndex(new THREE.BufferAttribute(idx,1));
-  geo.computeBoundingSphere();
-  return new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.5,metalness:0,emissive:deep.clone().multiplyScalar(.1)}));
-}
-function buildMapImage(lay){
-  const c=document.createElement('canvas');c.width=c.height=300;const x=c.getContext('2d');
-  const{mn,mx}=lay.bounds,span=Math.max(mx.x-mn.x,mx.z-mn.z),pad=20,sc=(300-pad*2)/span;
-  const ox=pad+((span-(mx.x-mn.x))/2)*sc,oz=pad+((span-(mx.z-mn.z))/2)*sc;
-  const tx=p=>ox+(p.x-mn.x)*sc,tz=p=>oz+(p.z-mn.z)*sc;
-  x.strokeStyle='rgba(255,170,185,.35)';x.fillStyle='rgba(255,170,185,.22)';x.lineCap='round';x.lineJoin='round';
-  lay.L.tu.forEach(t=>{x.lineWidth=Math.max(3,t.rad[0]*2*sc);x.beginPath();t.pts.forEach((p,i)=>i?x.lineTo(tx(p),tz(p)):x.moveTo(tx(p),tz(p)));x.stroke()});
-  lay.ch.forEach(ch=>{x.beginPath();x.arc(tx(ch.c),tz(ch.c),ch.r*sc,0,TAU);x.fill()});
-  (lay.L.subs||[]).forEach(s=>{x.beginPath();x.arc(tx(s.c),tz(s.c),s.r*sc,0,TAU);x.fill()});
-  return{img:c,tx,tz};
-}
-
-/* ================= renderer & audio ================= */
-const glCanvas=$('#gl');
-let renderer;
-try{renderer=new THREE.WebGLRenderer({canvas:glCanvas,antialias:true,powerPreference:'high-performance'})}
-catch(e){$('#start .lede').textContent='This game needs WebGL, and your browser did not provide it. Try another browser or turn on hardware acceleration.';$('#go').hidden=true;return}
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
-const camera=new THREE.PerspectiveCamera(72,1,.1,800);
-camera.rotation.order='YXZ';
-const ov=$('#ov'),octx=ov.getContext('2d'),mapC=$('#map'),mctx=mapC.getContext('2d');
-let VW=1,VH=1;
-function resize(){
-  VW=window.innerWidth;VH=window.innerHeight;const dpr=Math.min(window.devicePixelRatio||1,2);
-  renderer.setSize(VW,VH,false);camera.aspect=VW/VH;camera.updateProjectionMatrix();
-  ov.width=VW*dpr;ov.height=VH*dpr;octx.setTransform(dpr,0,0,dpr,0,0);
-}
-window.addEventListener('resize',resize);resize();
-const DOT=dotTexture();
-
-let AC=null,master=null,muted=false,amb=null;
-function ensureAudio(){
-  if(AC){if(AC.state==='suspended')AC.resume();return}
-  try{
-    AC=new(window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=.5;
-    const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=3200;master.connect(lp);lp.connect(AC.destination);
-    const len=AC.sampleRate*2,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);let last=0;
-    for(let i=0;i<len;i++){last=(last+.02*(MR()*2-1))/1.02;d[i]=last*3.5}
-    const src=AC.createBufferSource();src.buffer=buf;src.loop=true;const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=420;const g=AC.createGain();g.gain.value=0;
-    src.connect(f);f.connect(g);g.connect(master);src.start();amb={g,f};
-  }catch(e){AC=null}
-}
-function tone(f0,f1,vol,dur,type){
-  if(!AC||muted)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();
-  o.type=type||'sine';o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur*.8);
-  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
-  o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.05);
-}
-function noiseBurst(dur,vol,cut,hp){
-  if(!AC||muted)return;const t=AC.currentTime,len=Math.floor(AC.sampleRate*dur),buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
-  for(let i=0;i<len;i++)d[i]=(MR()*2-1)*Math.pow(1-i/len,2);
-  const src=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();src.buffer=buf;f.type=hp?'highpass':'lowpass';f.frequency.value=cut;g.gain.value=vol;
-  src.connect(f);f.connect(g);g.connect(master);src.start(t);
-}
-let sndT={};
-function sfx(key,gap,fn){const now=performance.now();if(sndT[key]&&now-sndT[key]<gap)return;sndT[key]=now;fn()}
-
-/* ================= state ================= */
-let run=null,O=null,scene=null,FL=null,mode='boot';
-let previewSeed=null,previewRun=null;
-const settings={sens:+(store('phagos.sens')||1),inv:store('phagos.inv')==='1'};
-let selectedCell=CELLS[store('phagos.cell')]?store('phagos.cell'):'neutrophil';
-function renderClasses(){$('#classes').innerHTML=Object.keys(CELLS).map(k=>{const c=CELLS[k],h='#'+new THREE.Color(c.col).getHexString();return `<button type="button" class="cls" data-k="${k}" aria-pressed="${k===selectedCell}"><i style="background:${h};box-shadow:0 0 10px ${h}"></i><b>${c.name}</b><span>${c.blurb}</span></button>`}).join('')}
-$('#classes').addEventListener('click',e=>{const b=e.target.closest('.cls');if(!b)return;selectedCell=b.dataset.k;store('phagos.cell',selectedCell);renderClasses()});
-const look={yaw:0,pitch:0};
-const camFwd=new V3(),camRight=new V3(),camUp=new V3();
-const input={keys:{},fire:false,dash:false,ax:0,ay:0,mx:0,my:0,joy:null,lookId:null,lastLook:null,touchFire:false};
-let locked=false,lockFallback=isTouch,ignoreUnlock=false,lockEverWorked=false;
-
-function disposeScene(){
-  if(!scene)return;
-  scene.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose())}});
-  scene=null;
-}
-function instPool(geo,mat,max){const m=new THREE.InstancedMesh(geo,mat,max);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(max*3).fill(1),3);m.instanceColor.setUsage(THREE.DynamicDrawUsage);m.count=0;m.frustumCulled=false;scene.add(m);return m}
-function additive(color,op){return new THREE.MeshBasicMaterial({color,transparent:true,opacity:op==null?1:op,depthWrite:false,blending:THREE.AdditiveBlending})}
-
-/* ---------- placing things on walls ---------- */
-function wallPoint(c,r,R,yLo,yHi){
-  const d=new V3();
-  for(let tries=0;tries<40;tries++){
-    randUnit(d,R);d.y=clamp(d.y,yLo==null?-.7:yLo,yHi==null?.85:yHi);d.normalize();
-    let t=0,hit=-1;
-    while(t<r*1.9){if(FL.sample(c.x+d.x*t,c.y+d.y*t,c.z+d.z*t)<0){hit=t;break}t+=.8}
-    if(hit>2&&hit<r*1.5)return{pos:c.clone().addScaledVector(d,hit),dir:d.clone()};
-  }
-  return null;
-}
-
-/* ================= organ scene ================= */
-const memVS=`uniform float uTime;uniform float uWob;varying vec3 vN;varying vec3 vV;
-void main(){vec3 p=position;float w=sin(p.x*3.1+uTime*2.3)*sin(p.y*2.7+uTime*1.7)*sin(p.z*3.3+uTime*2.9);p+=normal*w*uWob;
-vec4 mv=modelViewMatrix*vec4(p,1.);vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}`;
-const memFS=`uniform vec3 uColor;uniform float uAlpha;varying vec3 vN;varying vec3 vV;
-void main(){float f=pow(1.-abs(dot(vN,vV)),2.2);vec3 c=uColor*(.16+f*1.5);gl_FragColor=vec4(c,(.18+f*.7)*uAlpha);}`;
-const swirlFS=`uniform float uTime;uniform vec3 uColor;varying vec2 vUv;
-void main(){vec2 p=vUv-.5;float r=length(p)*2.;float a=atan(p.y,p.x);float s=sin(a*5.+r*9.-uTime*4.)*.5+.5;float m=smoothstep(1.,.2,r);gl_FragColor=vec4(uColor*(.3+s*.9)*m,m*.85);}`;
-const swirlVS=`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
-
-function buildOrganScene(idx,forRun){
-  disposeScene();
-  const R=forRun;
-  scene=new THREE.Scene();
-  const lay=buildLayout(R,idx),def=lay.def;
-  FL=lay.F;
-  const hs=R.hueShift[idx];
-  const fogC=new THREE.Color(def.fog).offsetHSL(hs,0,0);
-  scene.background=fogC;
-  scene.fog=new THREE.FogExp2(fogC,def.fogD*(R.cond.id==='hypoxia'?1.35:1));
-  const wall=buildWallMesh(lay,hs);scene.add(wall);
-  scene.add(new THREE.HemisphereLight(def.hemi[0],def.hemi[1],def.hemi[2]));
-  O={idx,type:lay.type,def,lay,final:lay.final,time:0,
-    pathogens:[],bolts:[],globs:[],debris:[],nests:[],nets:[],flora:[],neurons:[],pools:[],drains:[],shells:[],sparks:[],dmgDirs:[],
-    hash:new Map(),fireCd:0,aimPoint:new V3(),aimHit:null,hitmark:0,killmark:0,shake:0,vortexT:0,vortexA:null,degranT:0,degranA:null,novaT:0,novaN:0,novaA:null,granR:8,pyroT:0,pyroC:new V3(),pyroR:0,pyroL:1,glutT:0,fbCd:0,shots:0,acids:[],arcs:[],sings:[],timers:[],waveT:0,waveCd:0,plDist:null,plDistNode:-1,heartPh:0,baseFog:.01,
-    breath:0,breathT:0,waveS:-999,spawnT:6,boss:null,cleared:false,portal:null,guideT:0,route:[],plNode:lay.startNode,inPool:false,
-    seenLatch:false,seenFlora:false,seenPool:false,introT:0,toastT:0,lastToast:'',targetDist:null,targetKind:'',hz:''};
-  O.baseFog=scene.fog.density;scene.fog.density=O.baseFog*(1+.22*(R.stage||0));
-  O.light=new THREE.PointLight(0xfff4ee,def.light,120,1.6);scene.add(O.light);
-  O.camLight=new THREE.PointLight(0xffffff,.25,60,1.6);scene.add(O.camLight);
-
-  // virion meshes
-  O.pmesh=R.strains.map(s=>{
-    const mat=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.4,metalness:.05,emissive:s.color.clone().multiplyScalar(.32),flatShading:s.shape==='virion'});
-    const m=instPool(buildPathogenGeo(s),mat,200);for(let i=0;i<200;i++)m.setColorAt(i,s.color);return m;
-  });
-  const boltGeo=new THREE.CylinderGeometry(.2,.2,2.6,8);
-  O.boltMesh=instPool(boltGeo,additive(0xffffff),260);for(let i=0;i<260;i++)O.boltMesh.setColorAt(i,COL.setHex(0xc4f4ff));
-  O.acidMesh=instPool(new THREE.SphereGeometry(1,18,12),additive(0xa8ff3a,.26),60);
-  O.arcGeo=new THREE.BufferGeometry();O.arcGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(60*8*3),3));O.arcGeo.setDrawRange(0,0);
-  {const al=new THREE.LineSegments(O.arcGeo,new THREE.LineBasicMaterial({color:0xd8f8ff,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));al.frustumCulled=false;scene.add(al)}
-  O.globMesh=instPool(new THREE.IcosahedronGeometry(.6,1),additive(0xd8ff5a,.95),200);
-  O.debMesh=instPool(new THREE.IcosahedronGeometry(.24,0),new THREE.MeshStandardMaterial({color:0xffe0a0,emissive:0xe8962e,emissiveIntensity:.9,flatShading:true}),260);
-  O.shellPool=[];for(let i=0;i<14;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),additive(0xffffff,0));m.visible=false;scene.add(m);O.shellPool.push({m,life:0,max:1,size:1})}
-  O.sparkMesh=instPool(new THREE.IcosahedronGeometry(.16,0),additive(0xffffff,.9),300);
-
-  // player
-  const grp=new THREE.Group();
-  const cellDef=CELLS[R.cell]||CELLS.neutrophil;O.cellCol=new THREE.Color(cellDef.col);O.boltHex=cellDef.bolt;
-  const mem=new THREE.Mesh(new THREE.SphereGeometry(1,48,32),new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uWob:{value:.05},uAlpha:{value:1},uColor:{value:new THREE.Color(cellDef.col)}},vertexShader:memVS,fragmentShader:memFS,transparent:true,depthWrite:false}));
-  mem.renderOrder=3;grp.add(mem);
-  const nmat=new THREE.MeshStandardMaterial({color:cellDef.nuc,emissive:new THREE.Color(cellDef.nuc).multiplyScalar(.45),roughness:.4,transparent:true});
-  const lobes=R.cell==='macrophage'?[[.1,0,0,.36],[-.22,.12,.06,.2]]:R.cell==='tcell'||R.cell==='bcell'?[[0,0,0,.44]]:[[.22,.08,0,.27],[-.18,.14,.12,.24],[-.05,-.2,-.12,.21]];
-  lobes.forEach(o=>{const s=new THREE.Mesh(new THREE.SphereGeometry(o[3],18,12),nmat);s.position.set(o[0],o[1],o[2]);grp.add(s)});
-  if(R.cell==='bcell'||R.cell==='tcell'){const rm=new THREE.MeshStandardMaterial({color:cellDef.bolt,emissive:new THREE.Color(cellDef.bolt).multiplyScalar(.5),roughness:.4});for(let i=0;i<18;i++){const y=1-(i+.5)/18*2,r=Math.sqrt(1-y*y),a=i*2.39996;const d=new V3(Math.cos(a)*r,y,Math.sin(a)*r);const m=new THREE.Mesh(R.cell==='bcell'?new THREE.TorusGeometry(.07,.025,4,8,Math.PI):new THREE.SphereGeometry(.06,6,4),rm);m.position.copy(d).multiplyScalar(1.02);m.lookAt(d.multiplyScalar(2));grp.add(m)}}
-  grp.visible=false;scene.add(grp);
-  const ring=new THREE.Mesh(new THREE.TorusGeometry(1,.05,8,64),additive(0xd59cff,.7));ring.visible=false;scene.add(ring);
-  const gg=new THREE.BufferGeometry(),gp=new Float32Array(120*3);for(let i=0;i<120;i++){randUnit(tA).multiplyScalar(.5+MR()*.5);gp[i*3]=tA.x;gp[i*3+1]=tA.y;gp[i*3+2]=tA.z}
-  gg.setAttribute('position',new THREE.BufferAttribute(gp,3));
-  const gran=new THREE.Points(gg,new THREE.PointsMaterial({size:.5,map:DOT,color:0xffa84a,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));gran.visible=false;scene.add(gran);
-  O.pl={grp,mem,nmat,ring,gran,pos:lay.ch[lay.start].c.clone(),vel:new V3(),dashV:new V3(),safe:lay.ch[lay.start].c.clone(),r:cellDef.r,iframe:0,hurtT:0,lastHit:99,dashCharges:2,dashT:0,latched:0,gi:null,eat:0};
-
-  // waypoints
-  O.wps=[];for(let i=0;i<5;i++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:DOT,color:0xc4f4ff,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));s.scale.setScalar(1.6);s.visible=false;scene.add(s);O.wps.push(s)}
-
-  // nests
-  const strainsHere=R.organStrains[idx];
-  lay.nestCh.forEach((ci,k)=>{
-    const c=lay.ch[ci],w=wallPoint(c.c,c.r*(c.sy<1?c.sy*1.2:1),lay.R)||{pos:c.c.clone().add(new V3(0,-c.r*.6,0)),dir:new V3(0,-1,0)};
-    const nr=rv(lay.R,4.6,5.8),sIdx=strainsHere[1+(k%(strainsHere.length-1))],s=R.strains[sIdx];
-    const geo=lumpify(new THREE.SphereGeometry(1,44,30),makeNoise(lay.R),.38,2.1,k*7.7);
-    const mat=new THREE.MeshStandardMaterial({color:s.color.clone().multiplyScalar(.55),emissive:s.color.clone().multiplyScalar(.5),roughness:.28});
-    const mesh=new THREE.Mesh(geo,mat);mesh.position.copy(w.pos).addScaledVector(w.dir,nr*.2);mesh.scale.setScalar(nr);scene.add(mesh);
-    const maxhp=260*(1+.32*idx);
-    O.nests.push({pos:mesh.position.clone(),dir:w.dir,R:nr,hp:maxhp,maxhp,alive:true,strain:sIdx,spawnT:4+k*2,sporeT:3,burst:false,mesh,mat,hit:0,phase:k,node:nearestNode(lay.nav,c.c,FL)});
-  });
-  O.nests.forEach(n=>{n.dist=dijkstra(lay.nav,n.node)});
-  O.exitDist=dijkstra(lay.nav,lay.exitNode);
-
-  // exit portal or boss arena
-  const ec=lay.ch[lay.exit];
-  if(!lay.final){
-    const w=wallPoint(ec.c,ec.r,lay.R,-.3,.3)||{pos:ec.c.clone().add(new V3(ec.r*.8,0,0)),dir:new V3(1,0,0)};
-    const g=new THREE.Group();
-    const tor=new THREE.Mesh(new THREE.TorusGeometry(4.4,.45,12,56),new THREE.MeshStandardMaterial({color:0x553038,emissive:0x220810,roughness:.4}));
-    const disk=new THREE.Mesh(new THREE.CircleGeometry(4.2,48),new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uColor:{value:new THREE.Color(0x7ee8ff)}},vertexShader:swirlVS,fragmentShader:swirlFS,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}));
-    disk.visible=false;g.add(tor);g.add(disk);
-    g.position.copy(w.pos).addScaledVector(w.dir,-1.2);g.lookAt(ec.c);scene.add(g);
-    O.portal={g,tor,disk,pos:g.position.clone(),open:false};
-  }
-
-  // hazards
-  if(lay.type==='lung'){O.root=lay.ch[0].c.clone()}
-  if(lay.type==='liver'){(lay.L.pools||[]).forEach(p=>{const m=new THREE.Mesh(new THREE.SphereGeometry(1,32,20),additive(0x9cff3a,.32));m.position.copy(p.c);m.scale.set(p.r,p.r*.55,p.r);scene.add(m);O.pools.push({c:p.c,r:p.r,m})})}
-  if(lay.type==='brain'){
-    for(let i=0;i<(lay.L.neurons||10);i++){
-      const node=lay.nav.nodes[Math.floor(lay.R()*lay.nav.nodes.length)];
-      const w=wallPoint(node,24,lay.R,-.9,.9);if(!w)continue;
-      if(w.pos.distanceTo(lay.ch[lay.start].c)<30)continue;
-      const mat=additive(0x8fe8ff,.9);const m=new THREE.Mesh(new THREE.IcosahedronGeometry(1.1,1),mat);m.position.copy(w.pos).addScaledVector(w.dir,-.6);scene.add(m);
-      O.neurons.push({pos:m.position.clone(),m,mat,t:rv(MR,2,7)});
-    }
-  }
-  if(lay.type==='gut'){
-    const mn=lay.L.main;mn.tan=mn.pts.map((p,i)=>mn.pts[Math.min(i+1,mn.pts.length-1)].clone().sub(mn.pts[Math.max(i-1,0)]).normalize());mn.step=mn.len/(mn.pts.length-1);O.main=mn;
-    O.waveMesh=new THREE.Mesh(new THREE.TorusGeometry(1,.09,10,48),additive(0xffc38a,.55));scene.add(O.waveMesh);
-    O.floraMesh=instPool(capsuleGeo(.36,10),new THREE.MeshStandardMaterial({color:0x5aa8ff,emissive:0x1c4cff,emissiveIntensity:.6,roughness:.4}),90);
-    for(let i=0;i<(lay.L.flora||60);i++){const node=lay.nav.nodes[Math.floor(MR()*lay.nav.nodes.length)];const p=node.clone().add(randUnit(tA).multiplyScalar(3));if(FL.sample(p.x,p.y,p.z)<2)continue;O.flora.push({pos:p,safe:p.clone(),vel:new V3(),wdir:randUnit(),dir:randUnit(),r:.75,spin:MR()*6,dead:false})}
-  }
-  if(lay.type==='kidney'){(lay.L.drains||[]).forEach(d=>{const g=new THREE.Group();const r1=new THREE.Mesh(new THREE.TorusGeometry(3.2,.3,8,40),additive(0xff6f9a,.8));const r2=new THREE.Mesh(new THREE.TorusGeometry(1.8,.22,8,32),additive(0xffb3c8,.8));const core=new THREE.Mesh(new THREE.SphereGeometry(1.1,16,12),additive(0xff3d6e,.9));g.add(r1);g.add(r2);g.add(core);g.position.copy(d.c);scene.add(g);O.drains.push({c:d.c,r:d.r,g,r1,r2})})}
-
-  // ambient motes
-  const mg=new THREE.BufferGeometry(),mp=new Float32Array(1100*3);for(let i=0;i<mp.length;i++)mp[i]=(MR()-.5)*80;
-  mg.setAttribute('position',new THREE.BufferAttribute(mp,3));
-  O.motes=new THREE.Points(mg,new THREE.PointsMaterial({size:.3,map:DOT,color:def.motes,transparent:true,opacity:.5,depthWrite:false,blending:THREE.AdditiveBlending}));O.motes.frustumCulled=false;scene.add(O.motes);
-
-  // initial infection
-  const units=16+idx*4;
-  for(let i=0;i<units;i++){
-    const node=lay.nav.nodes[Math.floor(MR()*lay.nav.nodes.length)];
-    if(node.distanceTo(lay.ch[lay.start].c)<55)continue;
-    spawnUnit(pickStrain(strainsHere),node);
-  }
-  O.nests.forEach(n=>{for(let i=0;i<2;i++)spawnFromNest(n)});
-
-  // attract-mode tour from start to exit
-  O.tour=[];let cur=lay.startNode,guard=0;
-  while(cur>=0&&guard++<600){O.tour.push(lay.nav.nodes[cur]);if(O.exitDist[cur]<1)break;let nx=-1,bd=O.exitDist[cur];for(const[v]of lay.nav.adj[cur])if(O.exitDist[v]<bd){bd=O.exitDist[v];nx=v}cur=nx}
-  O.tourS=0;O.tourDir=1;
-  O.map=buildMapImage(lay);
-  document.documentElement.style.setProperty('--organ',def.css);
-}
-function pickStrain(list){let tot=0;list.forEach(i=>tot+=run.strains[i].weight);let r=MR()*tot;for(const i of list){r-=run.strains[i].weight;if(r<=0)return i}return list[0]}
-function spawnUnit(si,pos){
-  const s=run.strains[si],out=[];
-  if(s.role==='swarmer'){const n=4+Math.floor(MR()*3);for(let k=0;k<n;k++){tP.copy(pos).add(randUnit(tA).multiplyScalar(2.5));const q=addPathogen(s,tP);if(q)out.push(q)}}
-  else{const q=addPathogen(s,pos);if(q)out.push(q)}
-  return out;
-}
-function addPathogen(s,pos,o){
-  if(O.pathogens.length>=170)return null;
-  if(FL.sample(pos.x,pos.y,pos.z)<.5)return null;
-  o=o||{};
-  const r=o.r||rv(MR,s.rMin,s.rMax);
-  const hpM=(1+.28*O.idx)*(run.cond.id==='abx'?.75:1)*(o.mini?.3:1);
-  const hp=s.hp*hpM*(o.mini?1:r/((s.rMin+s.rMax)/2));
-  const col=s.color.clone().offsetHSL((MR()-.5)*.04,0,(MR()-.5)*.1);
-  const p={s,pos:pos.clone(),vel:o.vel?o.vel.clone():new V3(),safe:pos.clone(),r,hp,maxhp:hp,wdir:randUnit(),dir:randUnit(),spin:MR()*6,wob:MR()*6,
-    stun:0,trapped:0,held:0,trapMul:1,acid:0,corr:0,ramT:0,mark:false,hunt:false,node:null,flash:0,state:0,stT:0,contactCd:0,fireT:rv(MR,1.2,3),charge:0,losT:MR()*.5,los:false,aggro:0,latched:false,latchOff:null,col,strafe:MR()<.5?1:-1,gi:null,mini:!!o.mini,dead:false,xp:o.mini?1:s.xp};
-  O.pathogens.push(p);return p;
-}
-function spawnFromNest(n){
-  tP.copy(n.pos).addScaledVector(n.dir,-(n.R+2.5));
-  spawnUnit(n.strain,tP);
-}
-
-/* ================= run lifecycle ================= */
-function newRunState(seed){
-  const r=genRun(seed);
-  r.cell=selectedCell;r.stats=BASE_STATS();CELLS[r.cell].mod(r.stats);r.level=0;r.xp=0;r.nextXp=16;r.pending=0;r.infection=0;r.kills=0;r.engulfed=0;r.time=0;r.abilities=[];r.taken={};r.organ=0;r.flora=0;r.filtered=0;r.weaponForm=null;r.weaponPicks=0;r.syn=new Set();r.stage=0;r.peakStage=0;
-  if(r.cond.id==='adren')r.stats.maxHp-=20;
-  r.hp=r.stats.maxHp;
-  return r;
-}
-function previewHost(seed){
-  previewSeed=seed;run=newRunState(seed);
-  renderBriefing();
-  mode='attract';
-  try{buildOrganScene(0,run)}catch(e){console.error(e)}
-}
-function startRun(){
-  ensureAudio();
-  const seed=$('#seed').value.trim()||'host';
-  if(seed!==previewSeed||!O||O.idx!==0||mode!=='attract'||run.cell!==selectedCell)previewHost(seed);
-  $('#start').hidden=true;$('#over').hidden=true;
-  beginOrgan();
-  requestLock();
-}
-function enterOrgan(idx){
-  mode='loading';
-  const def=ORGANS[run.route[idx]];
-  $('#loadNum').textContent=`Migrating through the bloodstream · organ ${idx+1} of 4`;
-  $('#loadName').textContent=def.name;
-  $('#loadHz').textContent=def.hazard;
-  $('#loadStatus').textContent='Mapping tissue…';
-  document.documentElement.style.setProperty('--organ',def.css);
-  $('#loading').hidden=false;$('#hud').hidden=true;
-  releaseLock();
-  setTimeout(()=>{
-    try{buildOrganScene(idx,run)}catch(e){console.error(e);$('#loadStatus').textContent='This organ failed to generate. Try another host.';return}
-    $('#loadStatus').textContent='Ready. Click to continue.';
-    const go=()=>{$('#loading').removeEventListener('click',go);window.removeEventListener('keydown',goKey);$('#loading').hidden=true;beginOrgan();requestLock()};
-    const goKey=e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();go()}};
-    $('#loading').addEventListener('click',go);window.addEventListener('keydown',goKey);
-  },60);
-}
-function beginOrgan(){
-  const pl=O.pl,lay=O.lay;
-  run.organ=O.idx;
-  pl.pos.copy(lay.ch[lay.start].c);pl.safe.copy(pl.pos);pl.vel.set(0,0,0);pl.grp.visible=true;
-  pl.dashCharges=run.stats.dashMax;
-  pl.r=CELLS[run.cell].r+Math.min(.65,run.level*.035);
-  // face toward the first objective
-  const tgt=O.nests.length?O.nests[0].pos:lay.ch[lay.exit].c;
-  tA.copy(tgt).sub(pl.pos);look.yaw=Math.atan2(-tA.x,-tA.z);look.pitch=0;
-  camera.position.copy(pl.pos);
-  mode='play';
-  $('#hud').hidden=false;
-  $('#stageNum').textContent=`Organ ${O.idx+1} of 4`+(O.final?' · final':'');
-  $('#stageName').textContent=O.def.name;
-  $('#introNum').textContent=`Organ ${O.idx+1} of 4`;
-  $('#introName').textContent=O.def.name;$('#introName').style.color='';
-  $('#introHz').textContent=O.def.hazard+(O.final?' The super-spreader waits in the deepest chamber.':'');
-  $('#intro').classList.add('on');O.introT=4.5;
-  $('#condLine').textContent=CELLS[run.cell].name+' · host condition: '+run.cond.name;
-  O.waveT=WAVE_IV[run.stage]||0;O.waveCd=10;
-  updateSlots();
-}
-function organCleared(){
-  O.cleared=true;run.infection=Math.max(0,run.infection-10);
-  if(O.final){spawnBoss();return}
-  O.portal.open=true;O.portal.disk.visible=true;O.portal.tor.material.emissive.setHex(0x3fd0ff);O.portal.tor.material.color.setHex(0x9ff0ff);
-  toast('All infected clusters destroyed. The exit vessel is open.','good');
-  tone(500,1000,.18,.5,'triangle');
-}
-function endRun(kind){
-  if(mode==='over')return;
-  mode='over';releaseLock();
-  const m=Math.floor(run.time/60),s=Math.floor(run.time%60);
-  const t={win:['Revenge served','The super-spreader is gone and every infected cell is cleared. Memory cells will recognise this virus for the rest of the host\'s life.','Victory'],
-    sepsis:['Viral overload','The virus overwhelmed the host before you could reach the super-spreader.','Host lost'],
-    lysed:['Cell destroyed','Your membrane gave way. Another immune cell takes up the fight.','Cell lost']}[kind];
-  $('#overTitle').textContent=t[0];$('#overText').textContent=t[1];$('#overEyebrow').textContent=t[2]+' · host '+run.seed;
-  $('#overTitle').style.color=kind==='win'?'var(--good)':'var(--danger)';
-  $('#overStats').innerHTML=`<dt>Organs reached</dt><dd>${run.organ+1} of 4</dd><dt>Time in the host</dt><dd>${m}:${String(s).padStart(2,'0')}</dd><dt>Virions destroyed</dt><dd>${run.kills}</dd><dt>Engulfed</dt><dd>${run.engulfed}</dd><dt>Worst stage</dt><dd>${STAGES[run.peakStage].name}</dd><dt>Level</dt><dd>${run.level}</dd>`+`<dt style="grid-column:1/-1;margin-top:6px">Final build</dt><dd style="grid-column:1/-1;text-align:left"><dl class="build">${buildRows()}</dl></dd>`;
-  $('#over').hidden=false;$('#hud').hidden=true;$('#bossbar').hidden=true;
-  if(kind==='win'){tone(400,800,.2,.6,'triangle');setTimeout(()=>tone(600,1200,.18,.8,'triangle'),200)}else{noiseBurst(1.2,.4,400);tone(120,30,.35,1.2,'sawtooth')}
-  setTimeout(()=>$('#again').focus(),60);
-}
-
-/* ================= input ================= */
-function requestLock(){
-  if(isTouch||lockFallback)return;
-  try{const r=glCanvas.requestPointerLock();if(r&&r.catch)r.catch(()=>lockFailed())}catch(e){lockFailed()}
-}
-function releaseLock(){if(document.pointerLockElement){ignoreUnlock=true;document.exitPointerLock()}}
-function lockFailed(){if(!lockEverWorked)setFallback()}
-function setFallback(){if(!lockFallback){lockFallback=true;if(O&&mode==='play')toast('Mouse capture is unavailable here. Steer by pointing away from the centre.','info')}}
-document.addEventListener('pointerlockchange',()=>{
-  locked=document.pointerLockElement===glCanvas;if(locked)lockEverWorked=true;
-  if(!locked){input.fire=false;if(ignoreUnlock){ignoreUnlock=false;return}if(mode==='play')setPause(true)}
-});
-document.addEventListener('pointerlockerror',lockFailed);
-function setAim(x,y){
-  const s=Math.min(VW,VH)*.42;let ax=(x-VW/2)/s,ay=(y-VH/2)/s;const m=Math.hypot(ax,ay),dz=.08;
-  if(m<dz){ax=ay=0}else{const k=Math.min(1,(m-dz)/(1-dz))/m;ax*=k;ay*=k}
-  input.ax=ax;input.ay=ay;input.mx=x;input.my=y;
-}
-window.addEventListener('mousemove',e=>{
-  if(mode!=='play')return;
-  if(locked){look.yaw-=e.movementX*.0022*settings.sens;look.pitch-=e.movementY*.0022*settings.sens*(settings.inv?-1:1);look.pitch=clamp(look.pitch,-1.45,1.45)}
-  else if(lockFallback&&!isTouch)setAim(e.clientX,e.clientY);
-});
-glCanvas.addEventListener('mousedown',e=>{
-  ensureAudio();
-  if(mode!=='play')return;
-  if(!locked&&!lockFallback){requestLock();return}
-  if(e.button===0)input.fire=true;
-  if(e.button===2)doDash();
-});
-window.addEventListener('mouseup',e=>{if(e.button===0)input.fire=false});
-glCanvas.addEventListener('contextmenu',e=>e.preventDefault());
-// touch
-glCanvas.addEventListener('pointerdown',e=>{
-  if(e.pointerType!=='touch'||mode!=='play')return;
-  ensureAudio();
-  if(e.clientX<VW*.45&&!input.joy)input.joy={id:e.pointerId,x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY};
-  else if(input.lookId===null){input.lookId=e.pointerId;input.lastLook={x:e.clientX,y:e.clientY}}
-});
-glCanvas.addEventListener('pointermove',e=>{
-  if(e.pointerType!=='touch')return;
-  if(input.joy&&e.pointerId===input.joy.id){input.joy.x=e.clientX;input.joy.y=e.clientY}
-  else if(e.pointerId===input.lookId){const dx=e.clientX-input.lastLook.x,dy=e.clientY-input.lastLook.y;input.lastLook={x:e.clientX,y:e.clientY};look.yaw-=dx*.0055*settings.sens;look.pitch-=dy*.0055*settings.sens*(settings.inv?-1:1);look.pitch=clamp(look.pitch,-1.45,1.45)}
-});
-const endTouch=e=>{if(input.joy&&e.pointerId===input.joy.id)input.joy=null;if(e.pointerId===input.lookId)input.lookId=null};
-glCanvas.addEventListener('pointerup',endTouch);glCanvas.addEventListener('pointercancel',endTouch);
-function holdBtn(id,on,off){const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();ensureAudio();b.classList.add('on');on()});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>{b.classList.remove('on');if(off)off()}))}
-holdBtn('#tFire',()=>input.touchFire=true,()=>input.touchFire=false);
-holdBtn('#tDash',()=>doDash());
-holdBtn('#tQ',()=>useAbility(0));
-holdBtn('#tE',()=>useAbility(1));
-window.addEventListener('keydown',e=>{
-  if(e.target&&e.target.tagName==='INPUT'&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
-  input.keys[e.code]=true;
-  if(['Space','KeyC','ControlLeft','Tab'].includes(e.code)&&mode==='play')e.preventDefault();
-  if(mode==='play'){
-    if(e.code==='ShiftLeft'||e.code==='ShiftRight')doDash();
-    if(e.code==='KeyQ')useAbility(0);
-    if(e.code==='KeyE')useAbility(1);
-    if(e.code==='KeyP'||(e.code==='Escape'&&!locked))setPause(true);
-  }else if(mode==='paused'&&(e.code==='KeyP'))setPause(false);
-  if(e.code==='KeyM')toggleMute();
-  if(mode==='levelup'&&/^Digit[123]$/.test(e.code)){const b=$('#muts').children[+e.code.slice(5)-1];if(b)b.click()}
-});
-window.addEventListener('keyup',e=>{input.keys[e.code]=false});
-window.addEventListener('blur',()=>{input.keys={};input.fire=false;if(mode==='play')setPause(true)});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play')setPause(true)});
-function setPause(on){
-  if(on){if(mode!=='play')return;mode='paused';releaseLock();input.fire=false;$('#buildList').innerHTML=buildRows();$('#pause').hidden=false;setTimeout(()=>$('#resume').focus(),30)}
-  else{if(mode!=='paused')return;mode='play';$('#pause').hidden=true;requestLock()}
-}
-function toggleMute(){muted=!muted;$('#mute').textContent=muted?'Sound off':'Sound on';if(amb&&muted)amb.g.gain.value=0}
-function bindSettings(r,c){
-  const sr=$(r),cb=$(c);sr.value=settings.sens;cb.checked=settings.inv;
-  sr.addEventListener('input',()=>{settings.sens=+sr.value;store('phagos.sens',String(settings.sens));$('#sens').value=$('#sens2').value=settings.sens});
-  cb.addEventListener('change',()=>{settings.inv=cb.checked;store('phagos.inv',settings.inv?'1':'0');$('#inv').checked=$('#inv2').checked=settings.inv});
-}
-bindSettings('#sens','#inv');bindSettings('#sens2','#inv2');
-$('#mute').addEventListener('click',()=>{ensureAudio();toggleMute()});
-if(isTouch){$('#keysDesk').hidden=true;$('#keysTouch').hidden=false}
-
-/* ================= combat helpers ================= */
-function toast(msg,kind){
-  if(msg===O.lastToast&&O.toastT>1)return;
-  const t=$('#toast');t.textContent=msg;t.className='on '+(kind||'info');O.toastT=2.8;O.lastToast=msg;
-}
-function shell(pos,color,size,dur,op){const s=O.shellPool.find(s=>s.life<=0);if(!s)return;s.m.position.copy(pos);s.m.material.color.copy(color);s.life=s.max=dur||.6;s.size=size;s.op=op||.35;s.m.visible=true}
-function sparks(pos,color,n,spd){for(let i=0;i<n&&O.sparks.length<300;i++)O.sparks.push({pos:pos.clone(),vel:randUnit().multiplyScalar(spd*(.4+MR()*.6)),life:.35+MR()*.3,col:color})}
-function hurt(d,src){
-  const pl=O.pl;if(pl.iframe>0||mode!=='play')return;
-  d*=STAGE_HURT[run.stage];
-  run.hp-=d;pl.hurtT=1;pl.lastHit=0;O.shake=Math.min(1,O.shake+d/22);
-  if(src)O.dmgDirs.push({p:src.clone(),t:1});
-  sfx('hurt',90,()=>tone(120,55,.22,.16,'square'));
-  if(run.syn.has('feedback')&&O.fbCd<=0){O.fbCd=4;burstAt(pl.pos,9,{stun:1,dmg:10,push:18,col:0xd59cff,detach:true})}
-  if(run.hp<=0){run.hp=0;endRun('lysed')}
-}
-function drain(d){run.hp-=d;O.pl.lastHit=0;O.pl.hurtT=Math.max(O.pl.hurtT,.4);if(run.hp<=0){run.hp=0;endRun('lysed')}}
-function heal(v){run.hp=Math.min(run.stats.maxHp,run.hp+v)}
-function addXp(v){
-  run.xp+=v*(run.cond.id==='immuno'?1.4:1);
-  while(run.xp>=run.nextXp){run.xp-=run.nextXp;run.level++;run.nextXp=Math.round(run.nextXp*1.24+5);run.pending++}
-  if(run.pending>0&&mode==='play')openLevelUp();
-}
-function damagePathogen(p,dmg,quiet){
-  if(p.dead)return false;
-  dmg*=run.stats.vuln*p.trapMul*(run.vacc===p.s.i?2:1)*(p.mark?1.25:1)*(p.acid>0&&run.syn.has('corrode')?1.5:1)*(p.corr>0?1.4:1)/STAGE_TOUGH[run.stage];
-  p.hp-=dmg;if(!quiet)p.flash=.09;
-  if(p.hp<=0){killPathogen(p);return true}
-  return false;
-}
-function killPathogen(p,noXp){
-  if(p.dead)return;p.dead=true;
-  if(p.latched){p.latched=false;O.pl.latched=Math.max(0,O.pl.latched-1)}
-  if(!noXp){run.kills++;dropDebris(p.pos,p.xp*(O.glutT>0?2:1));run.infection=Math.max(0,run.infection-.2)}
-  sparks(p.pos,p.col,6+Math.floor(p.r*4),10);
-  sfx('pop',40,()=>tone(500/Math.sqrt(p.r),180,.08,.12,'sine'));
-  if(p.s.role==='splitter'&&!p.mini){for(let i=0;i<3;i++)addPathogen(p.s,tP.copy(p.pos).add(randUnit(tA).multiplyScalar(p.r)),{r:.55,mini:true,vel:randUnit(tB).multiplyScalar(14)})}
-  if(p.mark)splash(p.pos,14*run.stats.dmg,4,p);
-  if(O.pyroT>0&&p.pos.distanceTo(O.pyroC)<O.pyroR+p.r+1)splash(p.pos,(18+8*O.pyroL)*run.stats.dmg,4.2,p);
-}
-function dropDebris(pos,xp){
-  const n=Math.min(8,Math.ceil(xp/2));
-  for(let i=0;i<n&&O.debris.length<250;i++)O.debris.push({pos:pos.clone(),vel:randUnit().multiplyScalar(6+MR()*6),val:xp/n,life:25,dead:false});
-}
-function canEngulf(p){
-  if(p.latched)return false;
-  if(O.vortexT>0)return true;
-  if(p.s.role==='latcher'&&!p.mini&&p.stun<=0&&p.hp>p.maxhp*run.stats.weak)return false;
-  return p.r<=O.pl.r*.8||p.hp<=p.maxhp*run.stats.weak||(p.stun>0&&p.r<=O.pl.r*1.6);
-}
-function engulf(p){
-  p.dead=true;run.engulfed++;run.kills++;
-  const glut=O.glutT>0?2:1,siphon=O.vortexT>0&&O.vortexA&&O.vortexA.variant==='siphon';
-  addXp(p.xp*1.5*glut);heal((run.stats.engHeal+(siphon?4:0))*glut);
-  run.infection=Math.max(0,run.infection-.35);
-  if(siphon)O.vortexT=Math.min(O.vortexT+.5,7);
-  if(run.syn.has('phagolys'))run.abilities.forEach(a=>{a.cd=Math.max(0,a.cd-1.5)});
-  O.pl.eat=1;shell(O.pl.pos,p.col,O.pl.r*1.4,.35,.25);
-  sfx('eat',50,()=>tone(760/Math.sqrt(p.r),280,.14,.18,'sine'));
-}
-function detachAll(stun){
-  for(const p of O.pathogens)if(p.latched){p.latched=false;p.stun=stun;p.vel.copy(p.latchOff).multiplyScalar(22)}
-  O.pl.latched=0;
-}
-function shootGlob(from,speed,dmg,offset,spread){
-  const pl=O.pl;const d=from.distanceTo(pl.pos);
-  tL.copy(pl.pos).addScaledVector(pl.vel,(d/speed)*.5).sub(from).normalize();
-  if(spread){tL.x+=(MR()-.5)*spread;tL.y+=(MR()-.5)*spread;tL.z+=(MR()-.5)*spread;tL.normalize()}
-  if(O.globs.length<190)O.globs.push({pos:from.clone().addScaledVector(tL,offset+.6),vel:tL.clone().multiplyScalar(speed),life:4.5,dmg,dead:false});
-}
-function doDash(){
-  const pl=O.pl;if(mode!=='play'||pl.dashCharges<1)return;
-  pl.dashCharges--;
-  tA.copy(moveWish());if(tA.lengthSq()<.01)tA.copy(camFwd);tA.normalize();
-  pl.dashV.copy(tA).multiplyScalar(46);pl.iframe=.32;
-  if(pl.latched>0){detachAll(2);toast('Shook them off','good')}
-  noiseBurst(.25,.25,1800);
-}
-const wishV=new V3();
-function moveWish(){
-  const k=input.keys;wishV.set(0,0,0);
-  let f=(k.KeyW||k.ArrowUp?1:0)-(k.KeyS||k.ArrowDown?1:0),s=(k.KeyD||k.ArrowRight?1:0)-(k.KeyA||k.ArrowLeft?1:0),u=(k.Space?1:0)-(k.KeyC||k.ControlLeft?1:0);
-  if(input.joy){const dx=(input.joy.x-input.joy.x0)/55,dy=(input.joy.y-input.joy.y0)/55;s+=clamp(dx,-1,1);f-=clamp(dy,-1,1)}
-  wishV.addScaledVector(camFwd,f).addScaledVector(camRight,s).addScaledVector(YAX,u);
-  if(wishV.lengthSq()>1)wishV.normalize();
-  return wishV;
-}
-function burstAt(pos,rad,o){
-  let n=0;
-  for(const p of O.pathogens){if(p.dead||p.latched)continue;const d=p.pos.distanceTo(pos);if(d<rad+p.r){n++;p.stun=Math.max(p.stun,o.stun);tA.copy(p.pos).sub(pos).normalize();p.vel.addScaledVector(tA,o.push*(1-d/(rad+p.r))+o.push*.25);damagePathogen(p,o.dmg)}}
-  for(const g of O.globs)if(g.pos.distanceTo(pos)<rad)g.dead=true;
-  if(o.detach&&O.pl.latched>0)detachAll(2.2);
-  if(O.boss&&O.boss.alive&&O.boss.pos.distanceTo(pos)<rad+O.boss.r)damageBoss(o.dmg);
-  shell(pos,COL.setHex(o.col),rad,.6,.4);
-  return n;
-}
-function castBurst(a,k){
-  const l=a.lvl,rad=(13+l*4)*k,pos=O.pl.pos;let n=0;
-  if(a.variant==='frost')n=burstAt(pos,rad,{stun:3.4+l*.8,dmg:6+l*5,push:4,col:0x9fe6ff,detach:true});
-  else if(a.variant==='shrapnel'){
-    n=burstAt(pos,rad*.8,{stun:.5,dmg:8+l*6,push:20,col:0xffc978,detach:true});
-    const m=14+l*2;for(let i=0;i<m;i++){const y=1-(i+.5)/m*2,rr=Math.sqrt(1-y*y),ang=i*2.39996;tB.set(Math.cos(ang)*rr,y*.6,Math.sin(ang)*rr).normalize();addBolt(tP.copy(pos).addScaledVector(tB,O.pl.r+.3),tB,9*run.stats.dmg*1.4,85,.7,1,1,{})}
-  }else n=burstAt(pos,rad,{stun:1.6+l*.4,dmg:12+l*10,push:30,col:0xd59cff,detach:true});
-  if(a.evo==='purge'&&n){run.infection=Math.max(0,run.infection-Math.min(8,n));toast(`Purged ${Math.min(8,n)}% viral load`,'good')}
-  noiseBurst(.5,.4,900);tone(180,60,.3,.5,'sawtooth');
-}
-function novaBlast(){
-  const a=O.novaA,l=a.lvl,rr=16+l*2,pos=O.pl.pos,dmg=(70+l*35)*run.stats.dmg;
-  if(a.evo==='pyro'){O.pyroT=.15;O.pyroC.copy(pos);O.pyroR=rr;O.pyroL=l}
-  splash(pos,dmg,rr);
-  for(const n of O.nests)if(n.alive&&n.pos.distanceTo(pos)<rr+n.R)damageNest(n,dmg*.6);
-  if(O.boss&&O.boss.alive&&O.boss.pos.distanceTo(pos)<rr+O.boss.r)damageBoss(dmg*.6);
-  shell(pos,COL.setHex(0xfff0a0),rr,.7,.5);O.shake=Math.min(1,O.shake+.6);noiseBurst(.8,.5,1500);tone(90,40,.35,.6,'sawtooth');
-}
-function useAbility(slot){
-  if(mode!=='play')return;
-  const a=run.abilities[slot];
-  if(!a){toast('No ability in this slot yet. Pick one when you level up.','info');return}
-  if(a.cd>0)return;
-  a.cd=ABILS[a.id].cd(a.lvl);
-  const pl=O.pl,l=a.lvl;
-  tA.copy(O.aimPoint).sub(pl.pos).normalize();
-  if(a.id==='net'){
-    const k=a.evo==='lattice'?3:1;
-    for(let i=0;i<k;i++){tB.copy(tA);if(k>1)tB.applyAxisAngle(camUp,(i-1)*.26);O.nets.push({pos:pl.pos.clone().addScaledVector(tB,pl.r+1),vel:tB.clone().multiplyScalar(42),state:0,t:.5,r:6+l*1.6,dur:4+l*1.2,a,mesh:null})}
-    tone(300,500,.12,.2,'triangle');
-  }else if(a.id==='burst'){
-    castBurst(a,1);if(a.evo==='echo')O.timers.push({t:.6,fn:()=>castBurst(a,.8)});
-  }else if(a.id==='vortex'){
-    const big=a.evo==='horizon'?1.6:1;
-    if(a.variant==='singularity'){
-      const d=Math.min(34,O.aimPoint.distanceTo(pl.pos)-2),pos=pl.pos.clone().addScaledVector(tA,Math.max(6,d));
-      const g=new THREE.Group(),core=new THREE.Mesh(new THREE.SphereGeometry(1.2,20,14),new THREE.MeshBasicMaterial({color:0x14001e})),ring=new THREE.Mesh(new THREE.TorusGeometry(3,.18,8,48),additive(0xd59cff,.8)),ring2=new THREE.Mesh(new THREE.TorusGeometry(2.2,.14,8,40),additive(0xffffff,.6));
-      ring2.rotation.x=Math.PI/2;g.add(core);g.add(ring);g.add(ring2);g.position.copy(pos);scene.add(g);
-      const dur=3+l*.5;O.sings.push({pos,t:dur,dur,r:15*big,a,g,ring,ring2});
-    }else{O.vortexT=2.5+l*.6;O.vortexA=a}
-    tone(200,600,.2,.6,'sine');
-  }else if(a.id==='degran'){
-    if(a.variant==='nova'){O.novaT=1.1;O.novaA=a;O.novaN=a.evo==='linger'?2:1;tone(150,700,.2,1.1,'sawtooth')}
-    else{O.degranT=(4+l*.5)*(a.evo==='linger'?2:1);O.degranA=a;noiseBurst(.6,.3,2500,true)}
-  }
-  updateSlots();
-}
-
-/* ================= mutation picks ================= */
-const RAR=['Common','Rare','Epic'];
-function rollRarity(){const e=Math.min(.15,.04+run.level*.008),r=Math.min(.4,.2+run.level*.012),x=MR();return x<e?2:x<e+r?1:0}
-function toRoman(n){return['','I','II','III','IV','V','VI'][n]||n}
-function owns(k){if(k.startsWith('w:'))return run.weaponForm===k.slice(2);if(ABILS[k])return run.abilities.some(a=>a.id===k);return(run.taken[k]||0)>0}
-function reqName(k){if(k.startsWith('w:'))return WFORMS[k.slice(2)].name;if(ABILS[k])return ABILS[k].name;return STATM.find(m=>m.id===k).name}
-function synergyHint(key){
-  let part=false;
-  for(const sy of SYNS){if(run.syn.has(sy.id)||!sy.req.includes(key))continue;part=true;if(sy.req.every(k=>k===key||owns(k)))return{gold:true,txt:'Unlocks synergy: '+sy.name}}
-  return part&&!owns(key)?{gold:false,txt:'Part of a hidden synergy'}:null;
-}
-function readySynergies(){return SYNS.filter(sy=>!run.syn.has(sy.id)&&sy.req.every(owns))}
-function pickWeighted(pool,n){const res=[],p=pool.slice();while(res.length<n&&p.length){let tot=0;p.forEach(x=>tot+=x.w);let r=MR()*tot,i=0;for(;i<p.length-1;i++){r-=p[i].w;if(r<=0)break}res.push(p[i]);p.splice(i,1)}return res}
-function statCard(m){
-  const r=m.max===1?0:rollRarity(),v=m.vals[r],lvl=(run.taken[m.id]||0)+1;
-  return{cls:r?'r'+r:'',tag:(m.kind==='weapon'?'Weapon':'Passive')+(r?' · '+RAR[r]:''),tagCls:r?'r'+r:m.kind,name:m.name+(lvl>1?' '+toRoman(lvl):''),desc:m.desc(v,r),hint:synergyHint(m.id),
-    pick:()=>{m.apply(run.stats,v,r);run.taken[m.id]=lvl;if(m.kind==='weapon'){run.weaponPicks++;if(run.weaponPicks>=3&&!run.weaponForm)return weaponFork()}}};
-}
-function abilNewCard(id){
-  const A=ABILS[id],vk=Object.keys(A.variants),v=vk[Math.floor(MR()*vk.length)],V=A.variants[v],slot=run.abilities.length===0?'Q':'E';
-  return{ability:true,cls:'',tag:`New ability · binds to ${slot}`,tagCls:'ability',name:`${V.name} ${A.short}`,desc:V.desc,hint:synergyHint(id)||{gold:false,txt:'Other variants: '+vk.filter(x=>x!==v).map(x=>A.variants[x].name).join(', ')},
-    pick:()=>{run.abilities.push({id,variant:v,lvl:1,evo:null,cd:0});run.taken[id]=1}};
-}
-function abilUpCard(a){
-  const A=ABILS[a.id],V=A.variants[a.variant];
-  if(a.lvl===2&&!a.evo)return{cls:'evo',tag:'Evolution',tagCls:'evo',name:`Evolve ${V.name} ${A.short}`,desc:`Level III, then pick one of two forms: ${Object.values(A.evos).map(e=>e.name).join(' or ')}.`,hint:null,
-    pick:()=>{a.lvl++;return abilityFork(a)}};
-  return{cls:'',tag:'Ability upgrade',tagCls:'ability',name:`${V.name} ${A.short} ${toRoman(a.lvl+1)}`,desc:'Stronger, wider and quicker to recharge.',hint:null,pick:()=>{a.lvl++}};
-}
-function synCard(sy){return{cls:'syn',tag:'Synergy discovered',tagCls:'syn',name:sy.name,desc:sy.desc,hint:{gold:true,txt:'From '+sy.req.map(reqName).join(' + ')},pick:()=>{run.syn.add(sy.id);toast('Synergy unlocked: '+sy.name,'good')}}}
-function weaponFork(){
-  const forms=shuffle(Object.keys(WFORMS),MR).slice(0,2);
-  return{eyebrow:'Weapon evolution',title:'Your bolts are evolving',cards:forms.map(f=>({cls:'evo',tag:'Weapon form',tagCls:'evo',name:WFORMS[f].name,desc:WFORMS[f].desc,hint:synergyHint('w:'+f),pick:()=>{run.weaponForm=f;toast(WFORMS[f].name+' online','good')}}))};
-}
-function abilityFork(a){
-  const A=ABILS[a.id];
-  return{eyebrow:`${A.variants[a.variant].name} ${A.short} · level III`,title:'Choose an evolution',cards:Object.keys(A.evos).map(k=>({cls:'evo',tag:'Ability evolution',tagCls:'evo',name:A.evos[k].name,desc:A.evos[k].desc,hint:null,pick:()=>{a.evo=k}}))};
-}
-function rollCards(){
-  const owned=run.abilities.map(a=>a.id),pool=[];
-  for(const m of STATM)if((run.taken[m.id]||0)<m.max)pool.push({w:m.kind==='weapon'?1.15:1,make:()=>statCard(m)});
-  for(const id of Object.keys(ABILS)){
-    const a=run.abilities.find(x=>x.id===id);
-    if(a){if(a.lvl<5)pool.push({w:a.lvl===2?1.7:1,make:()=>abilUpCard(a)})}
-    else if(owned.length<2)pool.push({w:1.1,make:()=>abilNewCard(id)});
-  }
-  const out=pickWeighted(pool,3).map(p=>p.make());
-  if(owned.length===0&&!out.some(c=>c.ability)){const ids=Object.keys(ABILS);out[2]=abilNewCard(ids[Math.floor(MR()*ids.length)])}
-  readySynergies().slice(0,2).forEach((sy,i)=>{out[out.length-1-i]=synCard(sy)});
-  return out;
-}
-let cardsShownAt=0;
-function showCards(eyebrow,title,cards){
-  const box=$('#muts');box.innerHTML='';
-  $('#lvlEyebrow').textContent=eyebrow;$('#lvlTitle').textContent=title;
-  cardsShownAt=performance.now();
-  cards.forEach((c,i)=>{
-    const b=document.createElement('button');b.type='button';b.className='mut '+(c.cls||'');
-    b.innerHTML=`<span class="k">${i+1}</span><span class="t ${c.tagCls||''}">${c.tag}</span><span class="n">${c.name}</span><span class="d">${c.desc}</span>${c.hint?`<span class="h${c.hint.gold?' gold':''}">${c.hint.txt}</span>`:''}`;
-    b.addEventListener('click',()=>{
-      if(performance.now()-cardsShownAt<280)return;
-      const next=c.pick();
-      tone(500,900,.12,.25,'triangle');
-      updateSlots();
-      if(next&&next.cards){showCards(next.eyebrow,next.title,next.cards);return}
-      run.pending--;
-      if(run.pending>0){openLevelUp();return}
-      $('#levelup').hidden=true;mode='play';requestLock();
-    });
-    box.appendChild(b);
-  });
-  $('#levelup').hidden=false;
-  setTimeout(()=>{const f=box.querySelector('button');if(f)f.focus()},40);
-}
-function openLevelUp(){
-  mode='levelup';releaseLock();input.fire=false;
-  O.pl.r=CELLS[run.cell].r+Math.min(.65,run.level*.035);
-  showCards('Level '+(run.level-run.pending+1)+(run.pending>1?` · ${run.pending} picks waiting`:''),'Your cell is adapting',rollCards());
-  tone(300,700,.15,.4,'triangle');
-}
-function abilLabel(a){const A=ABILS[a.id];return A.variants[a.variant].name+' '+A.short}
-function buildRows(){
-  const rows=[];
-  const wp=3-run.weaponPicks;
-  rows.push(['Cell',CELLS[run.cell].name]);
-  rows.push(['Weapon',run.weaponForm?WFORMS[run.weaponForm].name:`${CELLS[run.cell].weapon} · evolves after ${wp} more weapon pick${wp>1?'s':''}`]);
-  run.abilities.forEach((a,i)=>{const A=ABILS[a.id];rows.push([(i?'E':'Q')+' ability',`${abilLabel(a)} ${toRoman(a.lvl)}${a.evo?' · '+A.evos[a.evo].name:' · evolves at III'}`])});
-  const ms=STATM.filter(m=>run.taken[m.id]).map(m=>m.name+(run.taken[m.id]>1?' ×'+run.taken[m.id]:''));
-  rows.push(['Mutations',ms.join(', ')||'None yet']);
-  rows.push(['Synergies',([...run.syn].map(id=>SYNS.find(x=>x.id===id).name).join(', ')||'None yet')+` · ${run.syn.size} of ${SYNS.length} found`]);
-  return rows.map(r=>`<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('');
-}
-function updateSlots(){
-  [0,1].forEach(i=>{
-    const el=$('#slot'+i),a=run.abilities[i];
-    el.classList.toggle('empty',!a);
-    el.querySelector('.sn').textContent=a?abilLabel(a):'No ability yet';
-    el.querySelector('.sl').textContent=a?toRoman(a.lvl)+(a.evo?'+':''):'';
-    el.title=a&&a.evo?ABILS[a.id].evos[a.evo].name:'';
-  });
-  const p=$('#pips');p.innerHTML='';for(let i=0;i<run.stats.dashMax;i++){const e=document.createElement('i');p.appendChild(e)}
-}
-
-/* ================= simulation ================= */
-function collide(pos,vel,r,safe,bounce){
-  const d=FL.sample(pos.x,pos.y,pos.z);
-  if(d>=r){if(safe&&d>r+.3)safe.copy(pos);return false}
-  if(d<-3&&safe){pos.copy(safe);if(vel)vel.multiplyScalar(-.3);return true}
-  FL.grad(pos.x,pos.y,pos.z,tG);const gl=tG.length();
-  if(gl<1e-6){if(safe)pos.copy(safe);return true}
-  tG.divideScalar(gl);pos.addScaledVector(tG,r-d);
-  if(vel){const vn=vel.dot(tG);if(vn<0)vel.addScaledVector(tG,-vn*(1+(bounce||0)))}
-  return true;
-}
-function nearestMain(pos,hint){
-  const P=O.main.pts,N=P.length;let best=hint,bd=1e18;
-  const lo=hint==null?0:Math.max(0,hint-5),hi=hint==null?N-1:Math.min(N-1,hint+5);
-  for(let i=lo;i<=hi;i++){const d=P[i].distanceToSquared(pos);if(d<bd){bd=d;best=i}}
-  return best;
-}
-function hazardForce(ent,dt,k){
-  const t=O.type,pos=ent.pos,vel=ent.vel;
-  if(t==='lung'){tF.copy(pos).sub(O.root);tF.y*=.35;const l=tF.length();if(l>1)vel.addScaledVector(tF,O.breath*10*k*dt/l)}
-  else if(t==='gut'){
-    ent.gi=nearestMain(pos,ent.gi);const i=ent.gi,ds=i*O.main.step-O.waveS;
-    if(Math.abs(ds)<14&&pos.distanceTo(O.main.pts[i])<O.main.rad[i]*1.3)vel.addScaledVector(O.main.tan[i],48*k*(1-Math.abs(ds)/14)*dt);
-  }
-  else if(t==='kidney'){for(const d of O.drains){tF.copy(d.c).sub(pos);const l=tF.length();if(l<d.r&&l>.01)vel.addScaledVector(tF,(26*(1-l/d.r)+7)*k*dt/l)}}
-}
-function updatePlayer(dt){
-  const pl=O.pl,st=run.stats,k=input.keys;
-  if(lockFallback&&!isTouch){look.yaw-=input.ax*2.2*dt;look.pitch=clamp(look.pitch-input.ay*1.8*dt,-1.45,1.45)}
-  const wish=moveWish();
-  let maxS=15*st.speed*(run.cond.id==='fever'?1.15:1)*(1-.13*pl.latched);
-  O.inPool=false;
-  for(const p of O.pools){const d=tA.copy(pl.pos).sub(p.c);d.y/=.55;if(d.length()<p.r+pl.r*.5){O.inPool=true}}
-  if(O.inPool){maxS*=.45;drain(7*dt);if(!O.seenPool){O.seenPool=true;toast('Bile burns. Get out of the pool.','bad')}}
-  tA.copy(wish).multiplyScalar(maxS);
-  pl.vel.lerp(tA,1-Math.exp(-5*dt));
-  hazardForce(pl,dt,1);
-  pl.dashV.multiplyScalar(Math.exp(-6*dt));
-  pl.pos.addScaledVector(pl.vel,dt).addScaledVector(pl.dashV,dt);
-  collide(pl.pos,pl.vel,pl.r,pl.safe,0);
-  if(collide(pl.pos,pl.dashV,pl.r,null,0)){}
-  // nests are solid
-  for(const n of O.nests){if(!n.alive)continue;tA.copy(pl.pos).sub(n.pos);const d=tA.length(),m=n.R*.92+pl.r;if(d<m&&d>.01){pl.pos.addScaledVector(tA,(m-d)/d);const vn=pl.vel.dot(tA)/d;if(vn<0)pl.vel.addScaledVector(tA,-vn/d)}}
-  if(O.boss&&O.boss.alive){tA.copy(pl.pos).sub(O.boss.pos);const d=tA.length(),m=O.boss.r*.9+pl.r;if(d<m&&d>.01)pl.pos.addScaledVector(tA,(m-d)/d)}
-  // timers
-  pl.iframe=Math.max(0,pl.iframe-dt);pl.hurtT=Math.max(0,pl.hurtT-dt*2);pl.lastHit+=dt;pl.eat=Math.max(0,pl.eat-dt*2.5);
-  if(pl.dashCharges<st.dashMax){pl.dashT+=dt*st.dashRe*(run.cond.id==='adren'?2:1);if(pl.dashT>=1.7){pl.dashT=0;pl.dashCharges++}}else pl.dashT=0;
-  if(run.cond.id!=='immuno'&&pl.lastHit>st.regenDelay&&run.hp<st.maxHp)run.hp=Math.min(st.maxHp,run.hp+st.regen*dt);
-  if(pl.latched>0){drain(4*pl.latched*dt)}
-  run.abilities.forEach(a=>{a.cd=Math.max(0,a.cd-dt)});
-  O.vortexT=Math.max(0,O.vortexT-dt);O.degranT=Math.max(0,O.degranT-dt);
-  // firing
-  O.fireCd-=dt;
-  if((input.fire||input.touchFire)&&O.fireCd<=0)fire();
-  // portal
-  if(O.portal&&O.portal.open&&pl.pos.distanceTo(O.portal.pos)<5.5){run.organ=O.idx+1;enterOrgan(O.idx+1);return}
-  // visuals
-  pl.grp.position.copy(pl.pos);pl.grp.scale.setScalar(pl.r);pl.grp.rotation.y+=dt*.4;pl.grp.rotation.x+=dt*.2;
-  const u=pl.mem.material.uniforms;u.uTime.value=O.time;u.uWob.value=.045+pl.eat*.1+pl.hurtT*.06+(pl.iframe>0?.05:0);
-  u.uColor.value.copy(O.cellCol).lerp(COL2.setRGB(1,.35,.4),pl.hurtT*.6);
-  if(O.vortexT>0)u.uColor.value.lerp(COL.setHex(0xd59cff),.5);
-  pl.ring.visible=O.vortexT>0;if(pl.ring.visible){pl.ring.position.copy(pl.pos);pl.ring.scale.setScalar(pl.r*2.4+Math.sin(O.time*12)*.3);pl.ring.rotation.x+=dt*5;pl.ring.rotation.y+=dt*3}
-  pl.gran.visible=O.degranT>0||O.novaT>0;if(pl.gran.visible){pl.gran.position.copy(pl.pos);pl.gran.scale.setScalar(O.novaT>0?2+O.novaT*9:O.granR);pl.gran.material.color.setHex(O.novaT>0?0xfff0a0:O.degranA&&O.degranA.variant==='corrosive'?0x9cff5a:0xffa84a);pl.gran.rotation.y+=dt*(O.novaT>0?8:2);pl.gran.rotation.z+=dt}
-  // degranulation & vortex effects
-  O.pyroT=Math.max(0,O.pyroT-dt);O.glutT=Math.max(0,O.glutT-dt);O.fbCd-=dt;
-  if(O.degranT>0){
-    const a=O.degranA,l=a.lvl,corr=a.variant==='corrosive',rr=(corr?11:8)+l*2,dps=(corr?10+l*5:30+l*15)*st.dmg*dt;
-    O.granR=rr;
-    if(a.evo==='pyro'){O.pyroT=.1;O.pyroC.copy(pl.pos);O.pyroR=rr;O.pyroL=l}
-    for(const p of O.pathogens){if(!p.dead&&p.pos.distanceTo(pl.pos)<rr+p.r){if(corr)p.corr=.3;damagePathogen(p,dps,true)}}
-    for(const n of O.nests)if(n.alive&&n.pos.distanceTo(pl.pos)<rr+n.R)damageNest(n,dps);
-    if(O.boss&&O.boss.alive&&O.boss.pos.distanceTo(pl.pos)<rr+O.boss.r)damageBoss(dps);
-  }
-  if(O.novaT>0){O.novaT-=dt;if(O.novaT<=0){novaBlast();if(--O.novaN>0)O.novaT=.8}}
-  if(O.vortexT>0){
-    const a=O.vortexA,big=a.evo==='horizon',rr=20*(big?1.6:1);
-    if(a.evo==='gluttony')O.glutT=Math.max(O.glutT,.1);
-    for(const p of O.pathogens){if(p.dead||p.latched)continue;tA.copy(pl.pos).sub(p.pos);const d=tA.length();if(d<rr&&d>.1)p.vel.addScaledVector(tA,(p.s.role==='tank'&&!big?12:26)*dt*(1+a.lvl*.3)/d*6)}
-    for(const b of O.debris){tA.copy(pl.pos).sub(b.pos);const d=tA.length();if(d<30)b.vel.addScaledVector(tA,80*dt/Math.max(d,1))}
-  }
-  if(run.syn.has('ram')&&pl.dashV.lengthSq()>220){queryHash(pl.pos,pl.r+3,p=>{if(p.dead||p.latched||p.ramT>0)return;if(p.pos.distanceTo(pl.pos)<pl.r+p.r+.6){p.ramT=.6;damagePathogen(p,40*st.dmg);tA.copy(p.pos).sub(pl.pos).normalize();p.vel.addScaledVector(tA,28);p.stun=Math.max(p.stun,.6);O.shake=Math.min(1,O.shake+.15)}})}
-}
-function addBolt(pos,dir,dmg,speed,life,pierce,scale,o){
-  if(O.bolts.length>=260)return null;
-  const b={pos:pos.clone(),prev:pos.clone(),vel:dir.clone().multiplyScalar(speed),speed,life,dmg,pierce,hit:[],dead:false,scale,heavy:!!o.heavy,micro:!!o.micro,home:o.home||0};
-  O.bolts.push(b);return b;
-}
-function fire(){
-  const st=run.stats,pl=O.pl,f=run.weaponForm;
-  O.shots++;
-  const heavy=run.syn.has('resp')&&O.shots%6===0;
-  tP.copy(pl.pos).addScaledVector(camFwd,pl.r*.9);
-  tA.copy(O.aimPoint).sub(tP);if(tA.lengthSq()<1)tA.copy(camFwd);tA.normalize();
-  let n=1+st.multishot,dmg=9*st.dmg,speed=85,life=.8,pierce=st.pierce,scale=1,rate=5*st.rate;
-  if(f==='scatter'){n=5+st.multishot*2;dmg*=.42;life=.4;speed=80}
-  if(f==='lance'){dmg*=2.6;speed=140;pierce=99;scale=1.7;rate*=.42}
-  for(let i=0;i<n;i++){
-    tB.copy(tA);
-    if(f==='scatter')tB.addScaledVector(camRight,(MR()-.5)*.2).addScaledVector(camUp,(MR()-.5)*.14).normalize();
-    else{const sp=(i-(n-1)/2)*.075;if(sp)tB.applyAxisAngle(camUp,sp)}
-    const h=heavy&&i===Math.floor(n/2);
-    addBolt(tP,tB,h?dmg*3:dmg,speed,life,pierce,h?scale*2:scale,{heavy:h,home:st.homing});
-  }
-  O.fireCd=1/rate;
-  if(heavy)sfx('heavy',60,()=>tone(420,160,.09,.16,'sawtooth'));
-  sfx('fire',45,()=>f==='lance'?tone(700,240,.05,.12,'sawtooth'):tone(1300,620,.025,.06,'triangle'));
-}
-function segSphere(a,b,c,r){
-  const abx=b.x-a.x,aby=b.y-a.y,abz=b.z-a.z,ab2=abx*abx+aby*aby+abz*abz||1e-6;
-  let t=((c.x-a.x)*abx+(c.y-a.y)*aby+(c.z-a.z)*abz)/ab2;t=t<0?0:t>1?1:t;
-  const dx=a.x+abx*t-c.x,dy=a.y+aby*t-c.y,dz=a.z+abz*t-c.z;return dx*dx+dy*dy+dz*dz<r*r;
-}
-const HC=6;
-function hkey(x,y,z){return((Math.floor(x/HC)+512)*1024+(Math.floor(y/HC)+512))*1024+(Math.floor(z/HC)+512)}
-function buildHash(){
-  O.hash.clear();
-  for(const p of O.pathogens){if(p.dead)continue;const k=hkey(p.pos.x,p.pos.y,p.pos.z);let a=O.hash.get(k);if(!a){a=[];O.hash.set(k,a)}a.push(p)}
-}
-function queryHash(pos,r,cb){
-  const x0=Math.floor((pos.x-r)/HC),x1=Math.floor((pos.x+r)/HC),y0=Math.floor((pos.y-r)/HC),y1=Math.floor((pos.y+r)/HC),z0=Math.floor((pos.z-r)/HC),z1=Math.floor((pos.z+r)/HC);
-  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++){const a=O.hash.get(((x+512)*1024+(y+512))*1024+(z+512));if(a)for(const p of a)if(cb(p)===false)return}
-}
-function updatePathogens(dt){
-  const play=mode==='play',pl=O.pl,st=run.stats;
-  const spdMul=(run.cond.id==='fever'?1.15:1)*(run.cond.id==='hypoxia'?.9:1)*(1+.08*run.stage);
-  for(const p of O.pathogens){
-    if(p.dead)continue;
-    const s=p.s;
-    p.stun=Math.max(0,p.stun-dt);p.flash=Math.max(0,p.flash-dt);p.contactCd-=dt;p.trapped=Math.max(0,p.trapped-dt);p.losT-=dt;p.wob+=dt*2;p.aggro-=dt;p.held-=dt;p.acid-=dt;p.corr-=dt;p.ramT-=dt;if(p.trapped<=0)p.trapMul=1;
-    if(p.latched){
-      if(!play){p.latched=false;continue}
-      p.pos.copy(pl.pos).addScaledVector(p.latchOff,pl.r+p.r*.5);p.spin+=dt*4;continue;
-    }
-    p.wdir.x+=(MR()-.5)*dt*2.4;p.wdir.y+=(MR()-.5)*dt*1.2;p.wdir.z+=(MR()-.5)*dt*2.4;p.wdir.normalize();
-    const speed=s.speed*spdMul*(p.mini?1.25:1);
-    let want=.4,dist=1e9;tA.copy(p.wdir);p.charge=0;
-    if(play){
-      tC.copy(pl.pos).sub(p.pos);dist=tC.length();tC.divideScalar(dist||1);
-      if(p.losT<=0){p.los=dist<70&&los(FL,p.pos,pl.pos,.2);p.losT=.35+MR()*.3;if(p.aggro>0||p.hunt)updNode(p)}
-      if(p.los&&dist<(s.role==='spitter'?52:46))p.aggro=5;
-      if(p.hunt)p.aggro=Math.max(p.aggro,1);
-      if(p.aggro>0&&!p.los&&O.plDist&&p.node!=null){
-        const nav=O.lay.nav;let nx=p.node,bd=O.plDist[p.node];
-        for(const e of nav.adj[p.node])if(O.plDist[e[0]]<bd){bd=O.plDist[e[0]];nx=e[0]}
-        tA.copy(nav.nodes[nx]).sub(p.pos);if(nx===p.node&&tA.lengthSq()<9)tA.copy(tC);
-        tA.normalize();want=1;
-      }
-      else if(p.aggro>0){
-        const role=p.mini?'swarmer':s.role;
-        if(role==='lunger'){
-          if(p.state===0){tA.copy(tC);want=1;if(dist<21&&p.los){p.state=1;p.stT=.6}}
-          else if(p.state===1){want=0;p.charge=1-p.stT/.6;p.stT-=dt;if(p.stT<=0){p.state=2;p.stT=.5;p.vel.copy(tC).multiplyScalar(36*spdMul);sfx('lunge',120,()=>noiseBurst(.18,.15,1200))}}
-          else if(p.state===2){want=-1;p.stT-=dt;if(p.stT<=0){p.state=3;p.stT=1.1}}
-          else{p.stT-=dt;want=.35;tA.copy(tC).negate();if(p.stT<=0)p.state=0}
-        }else if(role==='spitter'){
-          tA.copy(tC).multiplyScalar(clamp((dist-24)/8,-1,1));
-          tB.crossVectors(tC,YAX);if(tB.lengthSq()<1e-3)tB.set(1,0,0);tB.normalize().multiplyScalar(p.strafe*.7);tA.add(tB);want=1;
-          if(MR()<dt*.3)p.strafe*=-1;
-          if(p.los&&dist<52){p.fireT-=dt;if(p.fireT<.45)p.charge=1-p.fireT/.45;if(p.fireT<=0){shootGlob(p.pos,22,10,p.r);p.fireT=rv(MR,1.9,2.9)}}
-        }else{tA.copy(tC);want=1}
-      }
-    }
-    if(p.stun>0||p.trapped>0)want=0;
-    if(want>=0){const l=tA.length();if(l>1)tA.divideScalar(l);tA.multiplyScalar(speed*want);p.vel.lerp(tA,1-Math.exp(-3*dt))}
-    else p.vel.multiplyScalar(Math.exp(-.5*dt));
-    if(p.held>0)p.vel.multiplyScalar(Math.exp(-12*dt));
-    hazardForce(p,dt,1.3);
-    p.pos.addScaledVector(p.vel,dt);
-    collide(p.pos,p.vel,p.r*.9,p.safe,.2);
-    // drains filter pathogens
-    for(const d of O.drains){if(p.pos.distanceTo(d.c)<2.6){killPathogen(p,true);run.filtered++;shell(d.c,p.col,3,.3);break}}
-    if(p.dead)continue;
-    // player contact
-    if(play){
-      const d=p.pos.distanceTo(pl.pos);
-      if(canEngulf(p)){if(d<pl.r+p.r*.9+st.reach){engulf(p);continue}}
-      else 
-      if(d<pl.r+p.r*.85){
-        if(s.role==='latcher'&&!p.mini&&p.stun<=0&&pl.latched<4&&pl.iframe<=0){
-          p.latched=true;p.latchOff=p.pos.clone().sub(pl.pos).normalize();pl.latched++;
-          sfx('latch',150,()=>tone(240,120,.15,.2,'square'));
-          if(!O.seenLatch){O.seenLatch=true;toast('A latcher clamped on. Dash to shake it off.','bad')}
-          continue;
-        }
-        if(p.contactCd<=0){hurt(s.dmg*(p.state===2?1.5:1),p.pos);p.contactCd=.9;if(p.state===2){p.state=3;p.stT=1}}
-        tB.copy(pl.pos).sub(p.pos).divideScalar(d||1);const ov=pl.r+p.r*.85-d;pl.pos.addScaledVector(tB,ov*.5);p.pos.addScaledVector(tB,-ov*.5);
-      }
-    }
-    if(play&&!p.dead&&!p.hunt&&p.pos.distanceTo(pl.pos)>220)p.aggro=0;
-    // orientation
-    tA.copy(p.vel);const vl=tA.length();if(vl>.3)p.dir.lerp(tA.divideScalar(vl),1-Math.exp(-4*dt)).normalize();
-    p.spin+=dt*(s.shape==='spirillum'?7:s.shape==='virion'?.6:1.2);
-  }
-  buildHash();
-  // separation and brutes absorbing small fry
-  for(const p of O.pathogens){
-    if(p.dead||p.latched)continue;
-    queryHash(p.pos,p.r+3,q=>{
-      if(q===p||q.dead||q.latched)return;
-      tA.copy(p.pos).sub(q.pos);const d=tA.length(),m=(p.r+q.r)*.9;
-      if(d<m&&d>.001){
-        if(p.s.role==='tank'&&q.s.role!=='tank'&&q.r<p.r*.5){q.dead=true;p.hp=Math.min(p.maxhp*1.5,p.hp+q.hp);return}
-        tA.multiplyScalar((m-d)/d*.5);p.pos.add(tA);q.pos.sub(tA);
-      }
-    });
-  }
-}
-function updateBolts(dt){
-  const st=run.stats,f=run.weaponForm,pl=O.pl;
-  for(const b of O.bolts){
-    if(b.dead)continue;
-    b.prev.copy(b.pos);b.life-=dt;if(b.life<=0){b.dead=true;continue}
-    if(b.home>0){let best=null,bd=24*24;queryHash(b.pos,24,p=>{if(p.dead||b.hit.includes(p))return;const d=p.pos.distanceToSquared(b.pos);if(d<bd){tA.copy(p.pos).sub(b.pos);if(tA.dot(b.vel)>0){bd=d;best=p}}});if(best){tA.copy(best.pos).sub(b.pos).normalize().multiplyScalar(b.speed);b.vel.lerp(tA,1-Math.exp(-4*b.home*dt)).setLength(b.speed)}}
-    b.pos.addScaledVector(b.vel,dt);
-    if(FL.sample(b.pos.x,b.pos.y,b.pos.z)<.15){b.dead=true;sparks(b.pos,COL.setHex(0xc4f4ff),3,6);if(!b.micro){if(st.splash)splash(b.pos,b.dmg*.6,st.splash);if(f==='acid')addAcid(b.prev)}continue}
-    queryHash(b.pos,4+b.scale,p=>{
-      if(p.dead||b.hit.includes(p))return;
-      if(segSphere(b.prev,b.pos,p.pos,p.r+.3*b.scale)){
-        b.hit.push(p);O.hitmark=.12;
-        let dmg=b.dmg;
-        if(f==='scatter'&&!b.micro&&run.syn.has('pointblank')&&p.pos.distanceTo(pl.pos)<9)dmg*=1.7;
-        if(run.syn.has('cascade')||st.markAll)p.mark=true;
-        const killed=damagePathogen(p,dmg);if(killed)O.killmark=.2;
-        tA.copy(b.vel).normalize();p.vel.addScaledVector(tA,p.s.role==='tank'?.5:(b.heavy?9:3));
-        sfx('hit',35,()=>tone(2200,1400,.03,.04,'square'));
-        if(!b.micro){
-          if(st.splash)splash(p.pos,b.dmg*.6,st.splash,p);
-          if(f==='chain')chainArc(p,b.dmg*.6);
-          if(f==='acid')addAcid(p.pos);
-          if(killed&&run.syn.has('seeker'))for(let i=0;i<2;i++){randUnit(tB);addBolt(p.pos,tB,b.dmg*.5,60,1.2,0,.6,{micro:true,home:3})}
-        }
-        if(f==='lance'&&run.syn.has('overpen'))b.dmg*=1.2;
-        if(--b.pierce<0){b.dead=true;return false}
-      }
-    });
-    if(b.dead)continue;
-    for(const n of O.nests){if(n.alive&&segSphere(b.prev,b.pos,n.pos,n.R*.95)){damageNest(n,b.dmg);b.dead=true;O.hitmark=.12;sparks(b.pos,n.mat.emissive,4,8);if(f==='acid'&&!b.micro)addAcid(b.prev);break}}
-    if(b.dead)continue;
-    if(O.boss&&O.boss.alive&&segSphere(b.prev,b.pos,O.boss.pos,O.boss.r)){damageBoss(b.dmg);b.dead=true;O.hitmark=.12;sparks(b.pos,O.boss.s.color,4,8);if(f==='acid'&&!b.micro)addAcid(b.prev);continue}
-    for(const fl of O.flora){if(!fl.dead&&segSphere(b.prev,b.pos,fl.pos,fl.r+.2)){fl.dead=true;b.dead=true;run.infection=Math.min(100,run.infection+1.2);run.flora++;sparks(fl.pos,COL.setHex(0x5aa8ff),6,8);if(!O.seenFlora||MR()<.3){O.seenFlora=true;toast('That was friendly gut flora. The host is inflamed.','bad')}break}}
-    if(b.dead)continue;
-    for(const g of O.globs){if(!g.dead&&segSphere(b.prev,b.pos,g.pos,.8)){g.dead=true;b.dead=true;sparks(g.pos,COL.setHex(0xd8ff5a),5,7);break}}
-  }
-}
-function chainArc(src,dmg){
-  const jumps=2+(run.syn.has('chainrx')?2:0),hit=[src];let cur=src;
-  for(let j=0;j<jumps;j++){
-    let best=null,bd=11*11;
-    queryHash(cur.pos,11,p=>{if(p.dead||hit.includes(p))return;const d=p.pos.distanceToSquared(cur.pos);if(d<bd){bd=d;best=p}});
-    if(!best)break;
-    addArc(cur.pos,best.pos);hit.push(best);cur=best;
-    damagePathogen(best,dmg);
-    if(run.syn.has('chainrx'))splash(best.pos,dmg*.5,2.8,best);
-  }
-  if(hit.length>1)sfx('arc',60,()=>noiseBurst(.08,.12,4000,true));
-}
-function addArc(a,b){if(O.arcs.length<60)O.arcs.push({a:a.clone(),b:b.clone(),life:.14})}
-function addAcid(pos){if(O.acids.length>=60)return;for(const a of O.acids)if(a.pos.distanceToSquared(pos)<5){a.t=3;return}O.acids.push({pos:pos.clone(),t:3,r:3.2})}
-function updateAcids(dt){
-  const dps=14*run.stats.dmg*dt;
-  for(const a of O.acids){a.t-=dt;queryHash(a.pos,a.r+2,p=>{if(!p.dead&&p.pos.distanceTo(a.pos)<a.r+p.r*.5){p.acid=.25;damagePathogen(p,dps,true)}})}
-  O.acids=O.acids.filter(a=>a.t>0);
-}
-function updateSings(dt){
-  for(const sg of O.sings){
-    sg.t-=dt;const l=sg.a.lvl,big=sg.a.evo==='horizon';
-    if(sg.a.evo==='gluttony')O.glutT=Math.max(O.glutT,.1);
-    queryHash(sg.pos,sg.r+3,p=>{
-      if(p.dead||p.latched)return;tA.copy(sg.pos).sub(p.pos);const d=tA.length();if(d>sg.r||d<.01)return;
-      p.vel.addScaledVector(tA,(p.s.role==='tank'&&!big?22:60)*dt*(1-d/sg.r*.5)/d);p.stun=Math.max(p.stun,.12);
-      if(d<3.5+p.r)damagePathogen(p,(35+12*l)*run.stats.dmg*dt,true);
-    });
-    for(const b of O.debris){tA.copy(O.pl.pos).sub(b.pos);const d=tA.length();if(d<40&&b.pos.distanceTo(sg.pos)<sg.r)b.vel.addScaledVector(tA,40*dt/Math.max(d,1))}
-    const k=Math.min(1,(sg.dur-sg.t)*4,sg.t/.3);
-    sg.ring.rotation.z+=dt*4;sg.ring2.rotation.y+=dt*3;sg.g.scale.setScalar(Math.max(.01,k)*(big?1.4:1));
-    if(sg.t<=0){sg.dead=true;scene.remove(sg.g);sg.g.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()})}
-  }
-  O.sings=O.sings.filter(sg=>!sg.dead);
-}
-function updateTimers(dt){for(const t of O.timers){t.t-=dt;if(t.t<=0&&!t.done){t.done=true;t.fn()}}O.timers=O.timers.filter(t=>!t.done)}
-function splash(pos,dmg,r,skip){
-  shell(pos,COL.setHex(0x9ff0ff),r,.25,.3);
-  queryHash(pos,r+2,p=>{if(p!==skip&&!p.dead&&p.pos.distanceTo(pos)<r+p.r)damagePathogen(p,dmg)});
-}
-function updateGlobs(dt){
-  const pl=O.pl;
-  for(const g of O.globs){
-    if(g.dead)continue;
-    g.life-=dt;if(g.life<=0){g.dead=true;continue}
-    g.pos.addScaledVector(g.vel,dt);
-    if(FL.sample(g.pos.x,g.pos.y,g.pos.z)<.2){g.dead=true;sparks(g.pos,COL.setHex(0xd8ff5a),4,5);continue}
-    if(mode==='play'&&g.pos.distanceTo(pl.pos)<pl.r+.5){g.dead=true;if(pl.iframe<=0){hurt(g.dmg,g.pos.clone().sub(g.vel))}sparks(g.pos,COL.setHex(0xd8ff5a),6,7)}
-  }
-}
-function updateDebris(dt){
-  const pl=O.pl,mag=14+run.stats.reach*6;
-  for(const b of O.debris){
-    if(b.dead)continue;
-    b.life-=dt;if(b.life<=0){b.dead=true;continue}
-    b.vel.multiplyScalar(Math.exp(-2.2*dt));
-    if(mode==='play'){const d=b.pos.distanceTo(pl.pos);if(d<mag){tA.copy(pl.pos).sub(b.pos).divideScalar(Math.max(d,.1));b.vel.addScaledVector(tA,70*dt)}if(d<pl.r+.6){b.dead=true;addXp(b.val);sfx('xp',30,()=>tone(1500,1900,.03,.05,'sine'));continue}}
-    hazardForce(b,dt,.6);
-    b.pos.addScaledVector(b.vel,dt);
-    if(FL.sample(b.pos.x,b.pos.y,b.pos.z)<.3)collide(b.pos,b.vel,.3,null,.3);
-  }
-}
-function updateNets(dt){
-  for(const n of O.nets){
-    if(n.dead)continue;
-    const a=n.a,v=a.variant;
-    if(n.state===0){
-      n.pos.addScaledVector(n.vel,dt);n.t-=dt;
-      let stop=n.t<=0||FL.sample(n.pos.x,n.pos.y,n.pos.z)<1.5;
-      if(!stop)queryHash(n.pos,3,p=>{if(!p.dead&&p.pos.distanceTo(n.pos)<p.r+1){stop=true;return false}});
-      if(stop){n.state=1;n.t=n.dur;n.mesh=new THREE.Mesh(new THREE.IcosahedronGeometry(1,2),new THREE.MeshBasicMaterial({color:v==='volatile'?0xffb070:v==='gravity'?0xd59cff:0xf2f2ff,wireframe:true,transparent:true,opacity:.45,depthWrite:false}));n.mesh.position.copy(n.pos);scene.add(n.mesh);tone(260,180,.12,.25,'triangle')}
-    }else{
-      n.t-=dt;const k=Math.min(1,(n.dur-n.t)*6);n.mesh.scale.setScalar(n.r*k*(v==='gravity'?1+.08*Math.sin(O.time*9):1));n.mesh.rotation.y+=dt*(v==='gravity'?2.5:.6);n.mesh.material.opacity=.45*Math.min(1,n.t);
-      const R=v==='gravity'?n.r*1.5:n.r;
-      queryHash(n.pos,R+3,p=>{
-        if(p.dead||p.latched)return;const d=p.pos.distanceTo(n.pos);if(d>=R+p.r*.5)return;
-        p.trapped=.25;p.trapMul=v==='sticky'?1.3:1.1;
-        if(v==='gravity'){tA.copy(n.pos).sub(p.pos);p.vel.addScaledVector(tA,dt*10);p.vel.multiplyScalar(Math.exp(-2*dt))}else p.held=.25;
-        if(run.syn.has('barbed'))damagePathogen(p,25*run.stats.dmg*dt,true);
-        if(a.evo==='lysing'&&p.hp<p.maxhp*.35)killPathogen(p);
-      });
-      if(O.boss&&O.boss.alive&&O.boss.pos.distanceTo(n.pos)<n.r+O.boss.r)O.boss.slow=.25;
-      if(n.t<=0){
-        n.dead=true;scene.remove(n.mesh);n.mesh.geometry.dispose();n.mesh.material.dispose();
-        if(v==='volatile'){splash(n.pos,(40+20*a.lvl)*run.stats.dmg,n.r+2);shell(n.pos,COL.setHex(0xffb070),n.r+2,.5,.5);noiseBurst(.4,.35,1200)}
-      }
-    }
-  }
-}
-function damageNest(n,d){
-  if(!n.alive)return;
-  n.hp-=d*run.stats.vuln*run.stats.nestMul;n.hit=1;
-  if(n.hp<n.maxhp*.5&&!n.burst){n.burst=true;for(let i=0;i<3;i++)spawnFromNest(n);toast('The infected cells are bursting with new virions','bad')}
-  if(n.hp<=0)destroyNest(n);
-}
-function destroyNest(n){
-  n.alive=false;scene.remove(n.mesh);
-  shell(n.pos,run.strains[n.strain].color,n.R*4,1,.45);sparks(n.pos,run.strains[n.strain].color,30,18);
-  dropDebris(n.pos,30);run.infection=Math.max(0,run.infection-8);
-  if(run.syn.has('defense')){heal(30);run.infection=Math.max(0,run.infection-8)}
-  noiseBurst(.9,.5,600);tone(220,40,.4,.9,'sawtooth');O.shake=1;
-  const left=O.nests.filter(x=>x.alive).length;
-  if(left===0)organCleared();
-  else toast(left===1?'Infected cluster destroyed. One left.':`Infected cluster destroyed. ${left} left.`,'good');
-}
-function updateNests(dt){
-  const play=mode==='play',pl=O.pl;
-  for(const n of O.nests){
-    if(!n.alive)continue;
-    n.phase+=dt;n.hit=Math.max(0,n.hit-dt*4);
-    n.mesh.scale.setScalar(n.R*(1+.06*Math.sin(n.phase*2.2)+n.hit*.05));
-    n.mat.emissive.copy(run.strains[n.strain].color).multiplyScalar(.45+.3*Math.sin(n.phase*2.2)+n.hit*.9);
-    if(!play)continue;
-    n.spawnT-=dt;
-    if(n.spawnT<=0){n.spawnT=Math.max(4.5,8-O.idx*.6)/(1+.25*run.stage);if(O.pathogens.length<150)spawnFromNest(n)}
-    const d=n.pos.distanceTo(pl.pos);
-    if(d<42){n.sporeT-=dt;if(n.sporeT<=0){n.sporeT=3.2;if(los(FL,tA.copy(n.pos).addScaledVector(n.dir,-n.R-1),pl.pos,.2)){for(let i=0;i<3;i++)shootGlob(tA,17,8,0,.25)}}}
-  }
-}
-function spawnBoss(){
-  const c=O.lay.ch[O.lay.exit].c;
-  const s=run.strains.find(x=>x.role==='tank')||run.strains[1];
-  const geo=buildPathogenGeo(s);
-  const mat=new THREE.MeshStandardMaterial({color:0xffffff,emissive:s.color.clone().multiplyScalar(.6),roughness:.3});
-  const mesh=new THREE.Mesh(geo,mat);mesh.position.copy(c);scene.add(mesh);
-  const sats=[];for(let i=0;i<6;i++){const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0xffffff,emissive:s.color.clone().multiplyScalar(.5)}));m.scale.setScalar(1.1);scene.add(m);sats.push(m)}
-  const hp=3400*(run.cond.id==='abx'?.8:1);
-  O.boss={s,pos:c.clone(),vel:new V3(),safe:c.clone(),r:6.5,hp,maxhp:hp,alive:true,t:2.5,cycle:0,state:0,stT:0,contactCd:0,enraged:false,mesh,mat,sats,flash:0,slow:0,spin:0};
-  $('#bossbar').hidden=false;$('#bossName').textContent=s.name+' · super-spreader';
-  toast('The super-spreader awakens in the deepest chamber.','bad');
-  noiseBurst(1.4,.5,300);tone(80,40,.4,1.4,'sawtooth');
-}
-function damageBoss(d){
-  const b=O.boss;if(!b||!b.alive)return;
-  b.hp-=d*run.stats.vuln*(b.slow>0?1.3:1);b.flash=.08;
-  if(!b.enraged&&b.hp<b.maxhp*.5){b.enraged=true;toast('The super-spreader is enraged','bad');for(let i=0;i<4;i++)spawnUnit(0,b.pos)}
-  if(b.hp<=0){
-    b.alive=false;scene.remove(b.mesh);b.sats.forEach(m=>scene.remove(m));
-    shell(b.pos,b.s.color,30,1.6,.5);sparks(b.pos,b.s.color,60,24);noiseBurst(1.6,.6,500);
-    $('#bossbar').hidden=true;
-    setTimeout(()=>{if(mode!=='over')endRun('win')},1600);
-  }
-}
-function updateBoss(dt){
-  const b=O.boss;if(!b||!b.alive)return;
-  const pl=O.pl;b.flash=Math.max(0,b.flash-dt);b.slow=Math.max(0,b.slow-dt);b.contactCd-=dt;b.spin+=dt;
-  tC.copy(pl.pos).sub(b.pos);const dist=tC.length();tC.divideScalar(dist||1);
-  const sp=(b.enraged?9:7)*(b.slow>0?.5:1);
-  if(b.state===0){
-    tA.copy(tC).multiplyScalar(clamp((dist-22)/10,-1,1));tB.crossVectors(tC,YAX).normalize().multiplyScalar(.6);tA.add(tB).multiplyScalar(sp);
-    b.vel.lerp(tA,1-Math.exp(-2*dt));
-    b.t-=dt;
-    if(b.t<=0){
-      const pat=b.cycle%4;b.cycle++;b.t=b.enraged?2.3:3.3;
-      if(pat===0){const n=b.enraged?30:20;for(let i=0;i<n;i++){const y=1-(i+.5)/n*2,rr=Math.sqrt(1-y*y),a=i*2.39996;tA.set(Math.cos(a)*rr,y,Math.sin(a)*rr);O.globs.push({pos:b.pos.clone().addScaledVector(tA,b.r+.8),vel:tA.clone().multiplyScalar(13),life:5,dmg:12,dead:false})}tone(160,90,.25,.4,'sawtooth')}
-      else if(pat===1){const n=b.enraged?9:5;for(let i=0;i<n;i++)shootGlob(b.pos,25,11,b.r,.35);tone(300,150,.2,.3,'square')}
-      else if(pat===2){if(O.pathogens.length<150){for(let i=0;i<2;i++)spawnUnit(0,tP.copy(b.pos).addScaledVector(randUnit(tA),b.r+3))}tone(120,240,.2,.4,'triangle')}
-      else{b.state=1;b.stT=.9;tone(90,200,.3,.9,'sawtooth')}
-    }
-  }else if(b.state===1){b.vel.multiplyScalar(Math.exp(-6*dt));b.stT-=dt;if(b.stT<=0){b.state=2;b.stT=.75;b.vel.copy(tC).multiplyScalar(44)}}
-  else{b.stT-=dt;if(b.stT<=0){b.state=0}}
-  b.pos.addScaledVector(b.vel,dt);
-  collide(b.pos,b.vel,b.r,b.safe,.2);
-  if(dist<pl.r+b.r*.92&&b.contactCd<=0){hurt(b.state===2?26:15,b.pos);b.contactCd=.8;pl.vel.addScaledVector(tC,30)}
-  b.mesh.position.copy(b.pos);
-  const pulse=1+.05*Math.sin(O.time*3)+(b.state===1?.12*Math.sin(O.time*40):0);
-  b.mesh.scale.setScalar(b.r*pulse);b.mesh.rotation.y+=dt*.3;b.mesh.rotation.x+=dt*.17;
-  b.mat.emissive.copy(b.s.color).multiplyScalar(.5+(b.state===1?.8:0)+b.flash*6);
-  b.sats.forEach((m,i)=>{const a=b.spin*(1.2+i*.1)+i*TAU/6;m.position.set(b.pos.x+Math.cos(a)*(b.r+3),b.pos.y+Math.sin(a*1.3)*3,b.pos.z+Math.sin(a)*(b.r+3));m.rotation.y+=dt})
-}
-function updateHazards(dt){
-  const pl=O.pl,play=mode==='play';
-  O.hz='';
-  if(O.type==='lung'){
-    O.breathT+=dt;O.breath=Math.sin(O.breathT*TAU/7.5);
-    O.hz=O.breath>.2?'Inhale · airflow pushing outward':O.breath<-.2?'Exhale · airflow pulling back':'';
-    if(amb&&!muted)amb.g.gain.value=.05+.22*Math.abs(O.breath);
-  }else if(amb&&!muted)amb.g.gain.value=.08;
-  if(O.type==='gut'){
-    const L=O.main.len;O.waveS=((O.time*24)%(L+90))-45;
-    const i=clamp(Math.round(O.waveS/O.main.step),0,O.main.pts.length-1);
-    O.waveMesh.position.copy(O.main.pts[i]);O.waveMesh.quaternion.setFromUnitVectors(new V3(0,0,1),O.main.tan[i]);O.waveMesh.scale.setScalar(O.main.rad[i]*.9);
-    O.waveMesh.visible=O.waveS>0&&O.waveS<L;
-    if(play&&pl.gi!=null&&Math.abs(pl.gi*O.main.step-O.waveS)<30)O.hz='Peristaltic wave passing';
-    for(const f of O.flora){if(f.dead)continue;f.wdir.x+=(MR()-.5)*dt;f.wdir.z+=(MR()-.5)*dt;f.wdir.normalize();f.vel.lerp(tA.copy(f.wdir).multiplyScalar(1.5),1-Math.exp(-dt));hazardForce(f,dt,.8);f.pos.addScaledVector(f.vel,dt);collide(f.pos,f.vel,.8,f.safe,.1);f.spin+=dt;if(f.vel.lengthSq()>.1)f.dir.lerp(tB.copy(f.vel).normalize(),dt*2).normalize()}
-  }
-  for(const n of O.neurons){
-    n.t-=dt;
-    const charging=n.t<1.1;
-    n.m.scale.setScalar(1+(charging?(1.1-n.t)*1.6+Math.sin(O.time*50)*.15:Math.sin(O.time*2+n.pos.x)*.1));
-    n.mat.color.setHex(charging?0xffffff:0x8fe8ff);n.mat.opacity=charging?1:.7;
-    if(play&&charging&&n.pos.distanceTo(pl.pos)<22)O.hz='Neuron charging nearby';
-    if(n.t<=0){
-      n.t=rv(MR,4.5,7.5);
-      shell(n.pos,COL.setHex(0x9ff0ff),10,.4,.55);sparks(n.pos,COL.setHex(0xc8f4ff),14,20);
-      const d=n.pos.distanceTo(pl.pos);
-      if(play&&d<10){hurt(20,n.pos);tA.copy(pl.pos).sub(n.pos).normalize();pl.vel.addScaledVector(tA,22)}
-      if(d<60)sfx('zap'+n.pos.x,50,()=>noiseBurst(.3,.3*clamp(1-d/60,0,1)+.02,2500,true));
-      queryHash(n.pos,12,p=>{if(!p.dead&&p.pos.distanceTo(n.pos)<10)damagePathogen(p,45)});
-    }
-  }
-  for(const p of O.pools)p.m.material.opacity=.26+.08*Math.sin(O.time*2+p.c.x);
-  for(const d of O.drains){d.r1.rotation.z+=dt*2;d.r2.rotation.z-=dt*3.5;d.g.lookAt(camera.position);if(play){const dd=d.c.distanceTo(pl.pos);if(dd<3.4)drain(12*dt);if(dd<d.r+4)O.hz='Filtration drain pulling'}}
-}
-function updNode(p){
-  const nav=O.lay.nav;
-  if(p.node==null){let bd=1e18;for(let i=0;i<nav.nodes.length;i++){const d=nav.nodes[i].distanceToSquared(p.pos);if(d<bd){bd=d;p.node=i}}return}
-  let best=p.node,bd=nav.nodes[p.node].distanceToSquared(p.pos);
-  for(const e of nav.adj[p.node]){const d=nav.nodes[e[0]].distanceToSquared(p.pos);if(d<bd){bd=d;best=e[0]}}
-  p.node=best;
-}
-function spawnWave(st){
-  const nav=O.lay.nav,pl=O.pl,n=4+3*st+O.idx,list=run.organStrains[O.idx];let placed=0;
-  for(let t=0;t<150&&placed<n;t++){
-    const i=Math.floor(MR()*nav.nodes.length),node=nav.nodes[i],d=node.distanceTo(pl.pos);
-    if(d<35||d>100)continue;
-    if(O.plDist&&O.plDist[i]>170)continue;
-    const ps=spawnUnit(pickStrain(list),node);ps.forEach(p=>{p.hunt=true;p.aggro=1;p.node=i});placed+=ps.length;
-  }
-  if(placed){toast(st>=3?'The virus is driving virions straight at you':'A wave of virions is hunting you','bad');tone(110,70,.3,.7,'sawtooth')}
-  return placed;
-}
-function stageBanner(st,up){
-  $('#introNum').textContent=up?'Viral load rising':'Viral load falling';
-  $('#introName').textContent=STAGES[st].name;$('#introName').style.color=STAGE_COL[st];
-  $('#introHz').textContent=up?STAGES[st].desc:(st===0?'The virus is contained again.':'Back down to '+STAGES[st].name.toLowerCase()+'. Keep killing.');
-  $('#intro').classList.add('on');O.introT=up?3.5:2.2;
-  if(up)noiseBurst(.9,.35,400);
-}
-function updateInfection(dt){
-  const nests=O.nests.filter(n=>n.alive).length,boss=O.boss&&O.boss.alive;
-  const rate=(.1*nests+.0024*Math.min(110,O.pathogens.length)+(boss?.3:0))*(1+.12*O.idx)*run.stats.infMul*(run.cond.id==='abx'?1.2:1);
-  run.infection+=rate*dt;
-  if(run.infection>=100){run.infection=100;endRun('sepsis');return}
-  const st=stageOf(run.infection);
-  if(st!==run.stage){
-    const up=st>run.stage;run.stage=st;run.peakStage=Math.max(run.peakStage,st);
-    if(up){O.waveT=WAVE_IV[st];if(O.waveCd<=0){spawnWave(st);O.waveCd=15}}
-    stageBanner(st,up);
-    scene.fog.density=O.baseFog*(1+.22*st);
-  }
-  O.waveCd-=dt;
-  if(run.stage>=1){O.waveT-=dt;if(O.waveT<=0){O.waveT=WAVE_IV[run.stage];spawnWave(run.stage)}}
-  const bpm=70+run.infection*.75,prev=O.heartPh%1;O.heartPh+=dt*bpm/60;
-  if(run.stage>=1&&O.heartPh%1<prev){const v=.08+.06*run.stage;tone(62,40,v,.2,'sine');setTimeout(()=>tone(56,36,v*.7,.16,'sine'),170)}
-}
-function updateSpawns(dt){
-  O.spawnT-=dt;
-  if(O.spawnT<=0){
-    O.spawnT=Math.max(5,11-O.idx*1.5);
-    if(O.pathogens.length<120){
-      const pl=O.pl,nodes=O.lay.nav.nodes;
-      for(let t=0;t<8;t++){const node=nodes[Math.floor(MR()*nodes.length)];const d=node.distanceTo(pl.pos);if(d>55&&d<160){spawnUnit(pickStrain(run.organStrains[O.idx]),node);break}}
-    }
-  }
-}
-function updateGuide(dt){
-  O.guideT-=dt;
-  if(O.guideT>0)return;
-  O.guideT=.3;
-  const nav=O.lay.nav,pl=O.pl;
-  O.plNode=nearestNode(nav,pl.pos,FL);
-  if(O.plNode!==O.plDistNode){O.plDist=dijkstra(nav,O.plNode);O.plDistNode=O.plNode}
-  let dist=null,target=null,kind='';
-  const alive=O.nests.filter(n=>n.alive);
-  if(alive.length){let best=1e9;for(const n of alive)if(n.dist[O.plNode]<best){best=n.dist[O.plNode];dist=n.dist;target=n.pos;kind='Infected cluster'}}
-  else if(O.portal){dist=O.exitDist;target=O.portal.pos;kind='Exit vessel'}
-  else if(O.boss&&O.boss.alive){dist=O.exitDist;target=O.boss.pos;kind='Super-spreader'}
-  O.target=target;O.targetKind=kind;O.route=[];
-  if(!dist)return;
-  let cur=O.plNode;
-  for(let i=0;i<6;i++){let nx=-1,bd=dist[cur];for(const[v]of nav.adj[cur])if(dist[v]<bd){bd=dist[v];nx=v}if(nx<0)break;cur=nx;O.route.push(nav.nodes[cur])}
-  O.targetDist=dist[O.plNode]+O.pl.pos.distanceTo(nav.nodes[O.plNode]);
-}
-function updateAim(){
-  const o=camera.position;
-  let tMax=rayWall(o,camFwd,140);O.aimHit=null;
-  for(const p of O.pathogens){if(p.dead||p.latched)continue;const t=raySphere(o,camFwd,p.pos,p.r+.25);if(t>0&&t<tMax){tMax=t;O.aimHit=p}}
-  for(const n of O.nests){if(!n.alive)continue;const t=raySphere(o,camFwd,n.pos,n.R);if(t>0&&t<tMax){tMax=t;O.aimHit=n}}
-  if(O.boss&&O.boss.alive){const t=raySphere(o,camFwd,O.boss.pos,O.boss.r);if(t>0&&t<tMax){tMax=t;O.aimHit=O.boss}}
-  O.aimPoint.copy(o).addScaledVector(camFwd,Math.max(tMax,6));
-}
-function rayWall(o,d,max){let t=.5;for(let s=0;s<100&&t<max;s++){const f=FL.sample(o.x+d.x*t,o.y+d.y*t,o.z+d.z*t);if(f<.2)return t;t+=Math.max(f*.85,.35)}return max}
-function raySphere(o,d,c,r){const ox=o.x-c.x,oy=o.y-c.y,oz=o.z-c.z;const b=ox*d.x+oy*d.y+oz*d.z,cc=ox*ox+oy*oy+oz*oz-r*r,h=b*b-cc;if(h<0)return -1;return -b-Math.sqrt(h)}
-function updateCamera(dt){
-  if(mode==='attract'){
-    if(O.tour.length>1){
-      O.tourS+=dt*9*O.tourDir;
-      const segs=O.tour.length-1;let s=O.tourS/14;
-      if(s>=segs){s=segs-.001;O.tourDir=-1}if(s<=0){s=0;O.tourDir=1}
-      O.tourS=s*14;
-      const i=Math.floor(s),f=s-i;tA.copy(O.tour[i]).lerp(O.tour[Math.min(i+1,segs)],f);
-      const j=Math.min(segs,i+2+(O.tourDir<0?-4:0));tB.copy(O.tour[clamp(j,0,segs)]);
-      camera.position.lerp(tA,1-Math.exp(-1.5*dt));
-      O.camLook=O.camLook||tB.clone();O.camLook.lerp(tB,1-Math.exp(-1.2*dt));
-      camera.up.set(0,1,0);camera.lookAt(O.camLook);
-    }else{const c=O.lay.ch[O.lay.start].c;camera.position.set(c.x+Math.cos(O.time*.1)*8,c.y,c.z+Math.sin(O.time*.1)*8);camera.lookAt(c)}
-    camFwd.set(0,0,-1).applyQuaternion(camera.quaternion);
-    return;
-  }
-  const pl=O.pl;
-  camera.rotation.set(look.pitch,look.yaw,0,'YXZ');
-  camFwd.set(0,0,-1).applyQuaternion(camera.quaternion);
-  camRight.set(1,0,0).applyQuaternion(camera.quaternion);
-  camUp.set(0,1,0).applyQuaternion(camera.quaternion);
-  const dist=6.4+pl.r*2.4,h=1.9+pl.r*.6;
-  tA.copy(camFwd).multiplyScalar(-dist).addScaledVector(camUp,h);
-  const want=tA.length();tA.divideScalar(want);
-  let t=.4;for(let s=0;s<40&&t<want;s++){const f=FL.sample(pl.pos.x+tA.x*t,pl.pos.y+tA.y*t,pl.pos.z+tA.z*t);if(f<.9)break;t+=Math.max(f-.8,.3)}
-  t=Math.min(t,want);
-  tB.copy(pl.pos).addScaledVector(tA,Math.max(.5,t-.3));
-  if(O.shake>0&&!reduceMotion){tB.x+=(MR()-.5)*O.shake*.5;tB.y+=(MR()-.5)*O.shake*.5}
-  camera.position.copy(tB);
-  O.shake=Math.max(0,O.shake-dt*2.5);
-  pl.mem.material.uniforms.uAlpha.value=clamp((t-1.5)/2.5,.15,1);pl.nmat.opacity=clamp((t-1.5)/2.5,.15,1);
-}
-function updateMotes(dt){
-  const a=O.motes.geometry.attributes.position,arr=a.array,c=camera.position,H=40,s=Math.sin(O.time*.3)*.3*dt;
-  for(let i=0;i<arr.length;i+=3){
-    let x=arr[i]+s,y=arr[i+1]+s*.5,z=arr[i+2];
-    x=c.x+((((x-c.x+H)%80)+80)%80)-H;y=c.y+((((y-c.y+H)%80)+80)%80)-H;z=c.z+((((z-c.z+H)%80)+80)%80)-H;
-    arr[i]=x;arr[i+1]=y;arr[i+2]=z;
-  }
-  a.needsUpdate=true;
-}
-function updateFx(dt){
-  for(const s of O.shellPool){if(s.life<=0)continue;s.life-=dt;const t=1-s.life/s.max;s.m.scale.setScalar(.15*s.size+s.size*t);s.m.material.opacity=s.op*(1-t);if(s.life<=0)s.m.visible=false}
-  for(const s of O.sparks){s.life-=dt;s.vel.multiplyScalar(Math.exp(-4*dt));s.pos.addScaledVector(s.vel,dt)}
-  O.sparks=O.sparks.filter(s=>s.life>0);
-  O.arcs.forEach(r=>r.life-=dt);O.arcs=O.arcs.filter(r=>r.life>0);
-  O.dmgDirs.forEach(d=>d.t-=dt*1.2);O.dmgDirs=O.dmgDirs.filter(d=>d.t>0);
-  O.hitmark=Math.max(0,O.hitmark-dt);O.killmark=Math.max(0,O.killmark-dt);
-  if(O.portal){O.portal.disk.material.uniforms.uTime.value=O.time;O.portal.tor.rotation.z+=dt*(O.portal.open?1.2:.1)}
-}
-function sweep(){
-  O.pathogens=O.pathogens.filter(p=>!p.dead);
-  O.bolts=O.bolts.filter(b=>!b.dead);O.globs=O.globs.filter(g=>!g.dead);O.debris=O.debris.filter(b=>!b.dead);O.nets=O.nets.filter(n=>!n.dead);
-  if(O.flora.some(f=>f.dead))O.flora=O.flora.filter(f=>!f.dead);
-}
-function writeInstances(){
-  const used=[0,0,0,0,0];
-  for(const p of O.pathogens){
-    const si=p.s.i,i=used[si]++;if(i>=200)continue;
-    QA.setFromUnitVectors(YAX,p.dir);QB.setFromAxisAngle(YAX,p.spin);QA.multiply(QB);
-    const w=p.s.shape==='amoeboid'?Math.sin(p.wob)*.1:0,ch=p.charge>0?1+p.charge*.25*(1+Math.sin(O.time*40)*.3):1;
-    SCL.set(p.r*(1+w)*ch,p.r*(1-w)*ch,p.r*(1+w*.5)*ch);
-    M4.compose(p.pos,QA,SCL);O.pmesh[si].setMatrixAt(i,M4);
-    if(p.flash>0)COL.setRGB(1,1,1);
-    else if(p.charge>0)COL.copy(p.col).lerp(COL2.setRGB(1,.25,.25),p.charge*.8);
-    else if(p.stun>0||p.trapped>0)COL.copy(p.col).lerp(COL2.setRGB(.75,.75,.85),.6);
-    else if(p.mark)COL.copy(p.col).lerp(COL2.setRGB(1,.85,.4),.4);
-    else if(canEngulf(p)&&mode==='play')COL.copy(p.col).lerp(COL2.setRGB(1,1,1),.25+.15*Math.sin(O.time*8));
-    else COL.copy(p.col);
-    O.pmesh[si].setColorAt(i,COL);
-  }
-  O.pmesh.forEach((m,i)=>{m.count=Math.min(200,used[i]);m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true});
-  let n=0;
-  const lance=run.weaponForm==='lance',acidC=run.weaponForm==='acid';
-  for(const b of O.bolts){if(n>=260)break;tA.copy(b.vel).normalize();QA.setFromUnitVectors(YAX,tA);SCL.set(b.scale,b.scale*(lance&&!b.micro?1.7:1),b.scale);M4.compose(b.pos,QA,SCL);O.boltMesh.setMatrixAt(n,M4);
-    O.boltMesh.setColorAt(n,COL2.setHex(b.heavy?0xffd27a:b.micro?0xd59cff:acidC?0xc8ff6a:lance?0xe6fbff:O.boltHex));n++}
-  O.boltMesh.count=n;O.boltMesh.instanceMatrix.needsUpdate=true;if(O.boltMesh.instanceColor)O.boltMesh.instanceColor.needsUpdate=true;
-  n=0;QA.identity();
-  for(const a of O.acids){if(n>=60)break;const k=Math.min(1,(3-a.t)*6,a.t*2);SCL.set(a.r*k,a.r*.55*k,a.r*k);M4.compose(a.pos,QA,SCL);O.acidMesh.setMatrixAt(n++,M4)}
-  O.acidMesh.count=n;O.acidMesh.instanceMatrix.needsUpdate=true;
-  {const arr=O.arcGeo.attributes.position.array;let k=0;
-   for(const r of O.arcs){let px=r.a.x,py=r.a.y,pz=r.a.z;for(let sgm=1;sgm<=4;sgm++){const t=sgm/4;let x=r.a.x+(r.b.x-r.a.x)*t,y=r.a.y+(r.b.y-r.a.y)*t,z=r.a.z+(r.b.z-r.a.z)*t;if(sgm<4){x+=(MR()-.5)*1.4;y+=(MR()-.5)*1.4;z+=(MR()-.5)*1.4}arr[k++]=px;arr[k++]=py;arr[k++]=pz;arr[k++]=x;arr[k++]=y;arr[k++]=z;px=x;py=y;pz=z}}
-   O.arcGeo.setDrawRange(0,k/3);O.arcGeo.attributes.position.needsUpdate=true}
-  n=0;QA.identity();
-  for(const g of O.globs){if(n>=200)break;SCL.setScalar(1+.15*Math.sin(O.time*14+g.pos.x));M4.compose(g.pos,QA,SCL);O.globMesh.setMatrixAt(n++,M4)}
-  O.globMesh.count=n;O.globMesh.instanceMatrix.needsUpdate=true;
-  n=0;
-  for(const b of O.debris){if(n>=260)break;QA.setFromAxisAngle(YAX,O.time*3+b.pos.x);SCL.setScalar(1+.25*Math.sin(O.time*6+b.pos.z));M4.compose(b.pos,QA,SCL);O.debMesh.setMatrixAt(n++,M4)}
-  O.debMesh.count=n;O.debMesh.instanceMatrix.needsUpdate=true;
-  n=0;QA.identity();
-  for(const s of O.sparks){if(n>=300)break;SCL.setScalar(clamp(s.life*2.5,.1,1));M4.compose(s.pos,QA,SCL);O.sparkMesh.setMatrixAt(n,M4);O.sparkMesh.setColorAt(n,s.col);n++}
-  O.sparkMesh.count=n;O.sparkMesh.instanceMatrix.needsUpdate=true;if(O.sparkMesh.instanceColor)O.sparkMesh.instanceColor.needsUpdate=true;
-  if(O.floraMesh){n=0;for(const f of O.flora){QA.setFromUnitVectors(YAX,f.dir);QB.setFromAxisAngle(YAX,f.spin);QA.multiply(QB);SCL.setScalar(f.r);M4.compose(f.pos,QA,SCL);O.floraMesh.setMatrixAt(n++,M4)}O.floraMesh.count=n;O.floraMesh.instanceMatrix.needsUpdate=true}
-  // waypoints
-  O.wps.forEach((s,i)=>{const p=O.route[i];s.visible=mode==='play'&&!!p&&p.distanceTo(O.pl.pos)>5;if(s.visible){s.position.copy(p);s.material.opacity=.55+.45*Math.sin(O.time*5-i*.8);s.scale.setScalar(1.1+.4*Math.sin(O.time*5-i*.8))}});
-}
-const COL2=new THREE.Color();
-
+// ---------- simulation ----------
 function step(dt){
-  if(!O)return;
-  if(mode==='play'){
-    O.time+=dt;run.time+=dt;
-    updatePlayer(dt);if(mode!=='play')return finishFrame(dt);
-    updateCamera(dt);updateAim();
-    updatePathogens(dt);updateBolts(dt);updateGlobs(dt);updateDebris(dt);updateNets(dt);
-    updateNests(dt);updateBoss(dt);updateHazards(dt);updateSpawns(dt);updateInfection(dt);if(mode!=='play')return finishFrame(dt);updateGuide(dt);updateAcids(dt);updateSings(dt);updateTimers(dt);
-    sweep();updateFx(dt);
-    O.introT-=dt;if(O.introT<=0)$('#intro').classList.remove('on');
-  }else if(mode==='attract'){
-    O.time+=dt;
-    updatePathogens(dt);updateNests(dt);updateHazards(dt);updateDebris(dt);sweep();updateFx(dt);updateCamera(dt);
+  if(S.over)return;
+  S.time+=dt;
+  if(S.waveOn&&S.spawnQ>0){
+    S.spawnT-=dt;
+    if(S.spawnT<=0){S.spawnQ--;S.spawnT=S.gap;S.viruses.push({d:0,hp:S.waveHp,max:S.waveHp,spin:Math.random()*6,dead:false})}
   }
-  finishFrame(dt);
-}
-function finishFrame(dt){
-  if(!O)return;
-  if(mode==='play'||mode==='attract'){
-    updateMotes(dt);writeInstances();
-    O.light.position.copy(mode==='play'?O.pl.pos:camera.position);O.camLight.position.copy(camera.position);
+  for(const v of S.viruses){
+    v.d+=ALPHA.speed*dt;v.spin+=dt*1.5;
+    if(v.d>=pathLen){v.dead=true;v.leaked=true;S.lives--;S.fx.push({k:'leak',t:.5});}
   }
-  O.toastT-=dt;if(O.toastT<=0)$('#toast').classList.remove('on');
-}
-
-/* ================= HUD & overlay ================= */
-let hudT=0;
-function updateHUD(dt){
-  hudT-=dt;if(hudT>0)return;hudT=.08;
-  const st=run.stats,pl=O.pl;
-  $('#infTxt').textContent=Math.floor(run.infection)+'%';$('#infBar').style.width=run.infection+'%';
-  const bpm=70+run.infection*.75;$('#bpm').textContent=Math.round(bpm);
-  const sEl=$('#stageTxt');sEl.textContent=STAGES[run.stage].name;sEl.style.color=STAGE_COL[run.stage];
-  $('#hpTxt').textContent=Math.ceil(run.hp)+' / '+st.maxHp;$('#hpBar').style.width=(run.hp/st.maxHp*100)+'%';
-  $('#hpBar').style.background=run.hp<st.maxHp*.3?'var(--danger)':'';
-  $('#lvl').textContent=run.level;$('#xpBar').style.width=clamp(run.xp/run.nextXp,0,1)*100+'%';
-  const pips=$('#pips').children;for(let i=0;i<pips.length;i++)pips[i].classList.toggle('on',i<pl.dashCharges);
-  if(isTouch){[0,1].forEach(i=>{const el=$(i?'#tE':'#tQ'),a=run.abilities[i];if(!a){el.style.opacity=.4;el.style.background='';return}el.style.opacity=1;const f=1-a.cd/ABILS[a.id].cd(a.lvl);el.style.background=`conic-gradient(rgba(213,156,255,.42) ${f*360}deg, rgba(30,6,14,.72) 0)`});$('#tDash').textContent='Dash '+pl.dashCharges}
-  run.abilities.forEach((a,i)=>{const el=$('#slot'+i),max=ABILS[a.id].cd(a.lvl);el.querySelector('.cdv').style.width=(a.cd/max*100)+'%';el.classList.toggle('ready',a.cd<=0)});
-  const alive=O.nests.filter(n=>n.alive).length;
-  $('#objective').textContent=alive?`Destroy infected clusters · ${alive} left`:O.boss?'Destroy the super-spreader':'Reach the exit vessel';
-  $('#hz').textContent=O.hz||'';
-  if(O.boss&&O.boss.alive){$('#bossTxt').textContent=Math.ceil(O.boss.hp/O.boss.maxhp*100)+'%';$('#bossFill').style.width=(O.boss.hp/O.boss.maxhp*100)+'%'}
-}
-const scr={x:0,y:0,behind:false,depth:0};
-function toScreen(pos){
-  tD.copy(pos).applyMatrix4(camera.matrixWorldInverse);scr.behind=tD.z>0;scr.depth=-tD.z;
-  tC.copy(pos).project(camera);scr.x=(tC.x*.5+.5)*VW;scr.y=(-tC.y*.5+.5)*VH;
-  if(scr.behind){scr.x=VW-scr.x;scr.y=VH-scr.y}
-  return scr;
-}
-function onScreen(s){return!s.behind&&s.x>-20&&s.x<VW+20&&s.y>-20&&s.y<VH+20}
-function projR(r,depth){return r/Math.max(depth,.1)*(VH/2)/Math.tan(camera.fov*Math.PI/360)}
-function edgeArrow(x,y,color,label){
-  const cx=VW/2,cy=VH/2;let dx=x-cx,dy=y-cy;if(Math.abs(dx)<1&&Math.abs(dy)<1)dy=1;
-  const a=Math.atan2(dy,dx),ex=VW/2-90,ey=VH/2-110,t=Math.min(ex/Math.abs(Math.cos(a)||1e-6),ey/Math.abs(Math.sin(a)||1e-6));
-  const px=cx+Math.cos(a)*t,py=cy+Math.sin(a)*t;
-  octx.save();octx.translate(px,py);octx.rotate(a);octx.fillStyle=color;octx.beginPath();octx.moveTo(13,0);octx.lineTo(-7,-9);octx.lineTo(-7,9);octx.closePath();octx.fill();octx.restore();
-  if(label){octx.fillStyle=color;octx.font='600 11px JetBrains Mono, ui-monospace, monospace';octx.textAlign='center';octx.fillText(label,px-Math.cos(a)*30,py-Math.sin(a)*26+4)}
-}
-function drawOverlay(){
-  octx.clearRect(0,0,VW,VH);
-  if(!O||!(mode==='play'||mode==='paused'||mode==='levelup'))return;
-  const pl=O.pl,st=run.stats,cx=VW/2,cy=VH/2;
-  // vignette on damage / low membrane
-  if(run.stage>=2){const beat=Math.pow(1-(O.heartPh%1),4),a=.1*(run.stage-1)+.12*beat*(run.stage-1);const g=octx.createRadialGradient(cx,cy,Math.min(VW,VH)*.25,cx,cy,Math.max(VW,VH)*.72);g.addColorStop(0,'rgba(90,0,20,0)');g.addColorStop(1,`rgba(90,0,20,${a})`);octx.fillStyle=g;octx.fillRect(0,0,VW,VH)}
-  const dv=Math.max(pl.hurtT*.45,run.hp<st.maxHp*.3?.22+.08*Math.sin(O.time*6):0,pl.latched?.18:0);
-  if(dv>.01){const g=octx.createRadialGradient(cx,cy,Math.min(VW,VH)*.3,cx,cy,Math.max(VW,VH)*.75);g.addColorStop(0,'rgba(255,40,70,0)');g.addColorStop(1,`rgba(255,40,70,${dv})`);octx.fillStyle=g;octx.fillRect(0,0,VW,VH)}
-  // telegraphs and threats
-  for(const p of O.pathogens){
-    if(p.charge<=0&&!(st.chemo&&p.pos.distanceTo(pl.pos)<45))continue;
-    const s=toScreen(p.pos);if(!onScreen(s)||s.depth>80)continue;
-    const rr=Math.max(9,projR(p.r*1.5,s.depth));
-    if(p.charge>0){octx.strokeStyle=p.s.role==='lunger'?`rgba(255,84,104,${.5+p.charge*.5})`:`rgba(232,255,90,${.5+p.charge*.5})`;octx.lineWidth=2.5;octx.beginPath();octx.arc(s.x,s.y,rr*(1.6-p.charge*.6),0,TAU);octx.stroke()}
-    else{octx.strokeStyle=canEngulf(p)?'rgba(185,242,76,.5)':'rgba(255,214,224,.28)';octx.lineWidth=1.2;octx.beginPath();octx.arc(s.x,s.y,rr,0,TAU);octx.stroke()}
-  }
-  if(st.chemo)for(const g of O.globs){const s=toScreen(g.pos);if(!onScreen(s)||s.depth>50)continue;octx.fillStyle='rgba(232,255,90,.7)';octx.beginPath();octx.arc(s.x,s.y,3,0,TAU);octx.fill()}
-  // nests
-  for(const n of O.nests){
-    if(!n.alive)continue;
-    const s=toScreen(n.pos),d=n.pos.distanceTo(pl.pos);
-    if(onScreen(s)&&d<140&&(st.chemo||d<60||los(FL,camera.position,tA.copy(n.pos).addScaledVector(n.dir,-n.R-.5),.2))){
-      const rr=Math.max(16,projR(n.R*1.2,s.depth));
-      octx.strokeStyle='rgba(255,84,104,.3)';octx.lineWidth=3;octx.beginPath();octx.arc(s.x,s.y,rr,0,TAU);octx.stroke();
-      octx.strokeStyle='#ff5468';octx.beginPath();octx.arc(s.x,s.y,rr,-Math.PI/2,-Math.PI/2+TAU*n.hp/n.maxhp);octx.stroke();
-      octx.fillStyle='#ff9aa8';octx.font='600 11px JetBrains Mono, ui-monospace, monospace';octx.textAlign='center';octx.fillText('Infected cluster',s.x,s.y-rr-8);
+  for(const t of S.towers){
+    t.cd-=dt;t.eat=Math.max(0,t.eat-dt);
+    const tx=t.x+.5,ty=t.y+.5;
+    let best=null,bd=-1;
+    for(const v of S.viruses){if(v.dead)continue;const p=posAt(v.d);if(Math.hypot(p.x-tx,p.y-ty)<=MAC.range&&v.d>bd){bd=v.d;best=v}}
+    t.target=best;
+    if(best&&t.cd<=0){
+      t.cd=MAC.rate;t.eat=.18;best.hp-=MAC.dmg;
+      if(best.hp<=0){best.dead=true;S.energy+=ALPHA.reward;S.kills=(S.kills||0)+1;const p=posAt(best.d);S.fx.push({k:'pop',x:p.x,y:p.y,t:.35})}
     }
   }
-  // objective guidance
-  const wp=O.route.find(p=>p.distanceTo(pl.pos)>6)||O.target;
-  if(wp){const s=toScreen(wp);if(!onScreen(s)||s.x<40||s.x>VW-40||s.y<40||s.y>VH-40)edgeArrow(s.x,s.y,'#c4f4ff',O.targetKind+(O.targetDist!=null?` · ${Math.round(O.targetDist*6)} µm`:''))}
-  // damage direction
-  for(const d of O.dmgDirs){tA.copy(d.p).sub(camera.position);const x=tA.dot(camRight),y=tA.dot(camUp);const a=Math.atan2(-y,x);octx.strokeStyle=`rgba(255,84,104,${d.t*.9})`;octx.lineWidth=5;octx.beginPath();octx.arc(cx,cy,95,a-.35,a+.35);octx.stroke()}
-  // crosshair
-  const over=O.aimHit&&(O.aimHit.s||O.aimHit.maxhp);
-  octx.strokeStyle=over?'rgba(255,170,180,.95)':'rgba(230,250,255,.85)';octx.lineWidth=1.6;
-  const g=7+(st.multishot*2);
-  octx.beginPath();octx.moveTo(cx-g-6,cy);octx.lineTo(cx-g,cy);octx.moveTo(cx+g,cy);octx.lineTo(cx+g+6,cy);octx.moveTo(cx,cy-g-6);octx.lineTo(cx,cy-g);octx.moveTo(cx,cy+g);octx.lineTo(cx,cy+g+6);octx.stroke();
-  octx.fillStyle='rgba(230,250,255,.9)';octx.fillRect(cx-1,cy-1,2,2);
-  if(O.hitmark>0||O.killmark>0){octx.strokeStyle=O.killmark>0?'rgba(255,84,104,.95)':'rgba(255,255,255,.9)';octx.lineWidth=2;const k=O.killmark>0?9:6;octx.beginPath();octx.moveTo(cx-k-4,cy-k-4);octx.lineTo(cx-k+2,cy-k+2);octx.moveTo(cx+k+4,cy-k-4);octx.lineTo(cx+k-2,cy-k+2);octx.moveTo(cx-k-4,cy+k+4);octx.lineTo(cx-k+2,cy+k-2);octx.moveTo(cx+k+4,cy+k+4);octx.lineTo(cx+k-2,cy+k-2);octx.stroke()}
-  if(!locked&&!lockFallback&&!isTouch&&mode==='play'){octx.fillStyle='rgba(196,244,255,.9)';octx.font='600 13px JetBrains Mono, ui-monospace, monospace';octx.textAlign='center';octx.fillText('Click to capture the mouse and aim',cx,cy+44)}
-  if(lockFallback&&!isTouch&&(input.ax||input.ay)){octx.strokeStyle='rgba(196,244,255,.25)';octx.beginPath();octx.moveTo(cx,cy);octx.lineTo(input.mx,input.my);octx.stroke()}
-  // touch joystick
-  if(input.joy){const j=input.joy;octx.strokeStyle='rgba(196,244,255,.35)';octx.lineWidth=2;octx.beginPath();octx.arc(j.x0,j.y0,55,0,TAU);octx.stroke();const dx=clamp(j.x-j.x0,-55,55),dy=clamp(j.y-j.y0,-55,55);octx.fillStyle='rgba(196,244,255,.35)';octx.beginPath();octx.arc(j.x0+dx,j.y0+dy,22,0,TAU);octx.fill()}
-  drawMap();
+  S.viruses=S.viruses.filter(v=>!v.dead);
+  for(const f of S.fx)f.t-=dt;S.fx=S.fx.filter(f=>f.t>0);
+  if(S.lives<=0){S.lives=0;endGame(false);return}
+  if(S.waveOn&&S.spawnQ===0&&S.viruses.length===0){
+    S.waveOn=false;const bonus=20+S.wave*5;S.energy+=bonus;
+    if(S.wave>=WAVES){endGame(true);return}
+    tip(`Wave ${S.wave} cleared. +${bonus} energy. Place more macrophages, then start the next wave.`);
+  }
+  ui();
 }
-function drawMap(){
-  const c=mctx,w=mapC.width,M=O.map;
-  c.clearRect(0,0,w,w);c.drawImage(M.img,0,0);
-  const dot=(p,col,r)=>{c.fillStyle=col;c.beginPath();c.arc(M.tx(p),M.tz(p),r,0,TAU);c.fill()};
-  for(const n of O.nests){if(n.alive)dot(n.pos,'#ff5468',8);else{c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=3;const x=M.tx(n.pos),y=M.tz(n.pos);c.beginPath();c.moveTo(x-5,y-5);c.lineTo(x+5,y+5);c.moveTo(x+5,y-5);c.lineTo(x-5,y+5);c.stroke()}}
-  if(O.portal){c.strokeStyle=O.portal.open?'#7ee8ff':'rgba(255,255,255,.35)';c.lineWidth=4;c.beginPath();c.arc(M.tx(O.portal.pos),M.tz(O.portal.pos),9,0,TAU);c.stroke()}
-  if(O.boss&&O.boss.alive)dot(O.boss.pos,'#ff5468',12);
-  else if(O.final){c.strokeStyle='rgba(255,84,104,.6)';c.lineWidth=3;const ec=O.lay.ch[O.lay.exit].c;c.beginPath();c.arc(M.tx(ec),M.tz(ec),12,0,TAU);c.stroke()}
-  const p=O.pl.pos,x=M.tx(p),y=M.tz(p),a=Math.atan2(camFwd.z,camFwd.x);
-  c.fillStyle='rgba(196,244,255,.18)';c.beginPath();c.moveTo(x,y);c.arc(x,y,40,a-.5,a+.5);c.closePath();c.fill();
-  dot(p,'#c4f4ff',8);
-}
-function renderBriefing(){
-  const r=run;
-  $('#route').innerHTML=r.route.map((o,i)=>`<span class="chip" style="border-color:${ORGANS[o].css}55"><b style="color:${ORGANS[o].css}">${ORGANS[o].name}</b>${i===3?' · super-spreader':''}</span>`).join('<span class="arr">→</span>');
-  $('#cond').innerHTML=`<b>${r.cond.name}</b><span>${r.cond.desc}${r.vacc>=0?' Tagged variant: '+r.strains[r.vacc].name+'.':''}</span>`;
-  $('#briefing').innerHTML=r.strains.map(s=>`<div class="strain"><i class="sw" style="color:${s.css};background:${s.css}"></i><div><b>${s.name}</b><span>${SHAPE_LABEL[s.shape]} · ${ROLES[s.role].label}. ${ROLES[s.role].desc}</span></div></div>`).join('');
+function endGame(won){
+  S.over=true;S.won=won;
+  $('endDate').textContent=won?'Not this time':'March 2020, again';
+  $('endTitle').textContent=won?'Revenge served':'Lockdown extended';
+  $('endText').textContent=won?`The Alpha variant never reached the alveoli. ${S.towers.length} macrophages held the airway. This is only the lungs; the next stages are coming.`:`The virus reached the alveoli on wave ${S.wave}. The streets go quiet again. Try more macrophages near the bends, where the virus stays in range longest.`;
+  $('end').hidden=false;
 }
 
-/* ================= loop & screens ================= */
-let last=performance.now();
-function frame(now){
-  requestAnimationFrame(frame);
-  const dt=Math.min((now-last)/1000,.05);last=now;
-  if(!O||!scene)return;
-  step(dt);
-  if(mode==='play'||mode==='paused'||mode==='levelup')updateHUD(dt);
-  if(mode!=='loading')renderer.render(scene,camera);
-  drawOverlay();
+// ---------- UI ----------
+function ui(){
+  $('energy').textContent=S.energy;$('lives').textContent=S.lives;$('wave').textContent=`${S.wave} / ${WAVES}`;
+  const b=$('buyMac');b.disabled=S.energy<MAC.cost;b.classList.toggle('sel',placing);
+  $('go').disabled=S.waveOn||S.over;$('go').textContent=S.wave===0?'Start wave':'Next wave';
 }
-const seedIn=$('#seed');
-seedIn.value=randomSeed();
-renderClasses();
-previewHost(seedIn.value);
-let rebuildT=null;
-seedIn.addEventListener('input',()=>{clearTimeout(rebuildT);rebuildT=setTimeout(()=>{const v=seedIn.value.trim()||'host';if(v!==previewSeed)previewHost(v)},500)});
-$('#reroll').addEventListener('click',()=>{seedIn.value=randomSeed();previewHost(seedIn.value)});
-$('#go').addEventListener('click',startRun);
-seedIn.addEventListener('keydown',e=>{if(e.key==='Enter')startRun()});
-$('#resume').addEventListener('click',()=>setPause(false));
-$('#quit').addEventListener('click',()=>{$('#pause').hidden=true;$('#hud').hidden=true;$('#bossbar').hidden=true;previewHost(run.seed);$('#start').hidden=false});
-$('#again').addEventListener('click',()=>{$('#over').hidden=true;previewHost(run.seed);startRun()});
-$('#newHost').addEventListener('click',()=>{seedIn.value=randomSeed();$('#over').hidden=true;previewHost(seedIn.value);$('#start').hidden=false});
-window.__phagos={noLock(){lockFallback=true},destroyNest:n=>destroyNest(n),damageBoss:d=>damageBoss(d),get run(){return run},get O(){return O},get mode(){return mode},set mode(v){mode=v},look,input,step,startRun,enterOrgan,openLevelUp,useAbility,doDash,buildOrganScene,spawnWave,SYNS,STATM,ABILS,pickCard(i){cardsShownAt=0;const b=$('#muts').children[i];if(b)b.click()}};
-requestAnimationFrame(frame);
+let tipT=0;
+function tip(s){$('tip').textContent=s;$('tip').style.opacity=1;tipT=5}
+$('buyMac').onclick=()=>{placing=!placing;selected=null;if(placing)tip('Tap an empty tissue square beside the airway to place a macrophage.');ui()};
+$('go').onclick=()=>{placing=false;startWave()};
+$('speed').onclick=()=>{speed=speed===1?2:1;$('speed').textContent=speed+'×'};
+$('play').onclick=()=>{$('start').hidden=true;newGame();tip('Buy a macrophage and place it next to the airway.')};
+$('again').onclick=()=>{$('end').hidden=true;newGame()};
+
+function cellAt(e){const r=cv.getBoundingClientRect();const x=Math.floor((e.clientX-r.left-offX)/tile),y=Math.floor((e.clientY-r.top-offY)/tile);return{x,y}}
+cv.addEventListener('pointermove',e=>{hover=cellAt(e)});
+cv.addEventListener('pointerleave',()=>{hover=null});
+cv.addEventListener('pointerdown',e=>{
+  if(!S||S.over)return;const c=cellAt(e);hover=c;
+  const t=S.towers.find(t=>t.x===c.x&&t.y===c.y);
+  if(placing){if(build(c.x,c.y)){if(S.energy<MAC.cost)placing=false;ui()}else if(!canBuild(c.x,c.y))tip('That square is airway or taken. Pick empty tissue.');else tip('Not enough energy yet. Kill virus to earn more.');return}
+  if(t){if(selected===t){sell(t);tip('Macrophage sold.')}else{selected=t;tip(`Macrophage. Tap again to sell for ${Math.floor(MAC.cost*MAC.sell)} energy.`)}}
+  else selected=null;
+});
+addEventListener('keydown',e=>{if(e.key===' '){e.preventDefault();startWave()}if(e.key==='1')$('buyMac').click();if(e.key==='Escape'){placing=false;selected=null;ui()}});
+
+// ---------- render (plain shapes) ----------
+function resize(){
+  const r=cv.getBoundingClientRect();dpr=Math.min(2,window.devicePixelRatio||1);
+  cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);
+  tile=Math.floor(Math.min(r.width/COLS,r.height/ROWS));offX=Math.floor((r.width-tile*COLS)/2);offY=Math.floor((r.height-tile*ROWS)/2);
+}
+addEventListener('resize',resize);
+const G=(x)=>x*tile;
+function draw(){
+  cx.setTransform(dpr,0,0,dpr,0,0);
+  cx.fillStyle='#0d0f12';cx.fillRect(0,0,cv.width,cv.height);
+  cx.save();cx.translate(offX,offY);
+  // lung tissue
+  cx.fillStyle='#3a1d26';cx.fillRect(0,0,G(COLS),G(ROWS));
+  cx.strokeStyle='rgba(255,255,255,.04)';cx.lineWidth=1;
+  for(let x=0;x<=COLS;x++){cx.beginPath();cx.moveTo(G(x),0);cx.lineTo(G(x),G(ROWS));cx.stroke()}
+  for(let y=0;y<=ROWS;y++){cx.beginPath();cx.moveTo(0,G(y));cx.lineTo(G(COLS),G(y));cx.stroke()}
+  // airway
+  cx.lineCap='round';cx.lineJoin='round';
+  const trace=()=>{cx.beginPath();PATH.forEach(([x,y],i)=>{const px=G(x+.5),py=G(y+.5);i?cx.lineTo(px,py):cx.moveTo(px,py)})};
+  trace();cx.strokeStyle='#6b3a46';cx.lineWidth=tile*.9;cx.stroke();
+  trace();cx.strokeStyle='#874b59';cx.lineWidth=tile*.62;cx.stroke();
+  // alveoli at the end
+  const end=PATH[PATH.length-1];
+  cx.fillStyle='#c46b7d';for(let i=0;i<5;i++){cx.beginPath();cx.arc(G(15.2+(i%2)*.5),G(7.2+i*.4),tile*.32,0,7);cx.fill()}
+  cx.fillStyle='rgba(255,255,255,.55)';cx.font=`${Math.max(10,tile*.28)}px system-ui`;cx.textAlign='center';
+  cx.fillText('trachea',G(.9),G(.55));cx.fillText('alveoli',G(15.4),G(9.7));
+  // hover / placement
+  if(hover&&placing){const ok=canBuild(hover.x,hover.y)&&S.energy>=MAC.cost;cx.fillStyle=ok?'rgba(126,231,135,.25)':'rgba(255,77,77,.25)';cx.fillRect(G(hover.x),G(hover.y),tile,tile);
+    if(ok){cx.strokeStyle='rgba(126,231,135,.5)';cx.lineWidth=2;cx.beginPath();cx.arc(G(hover.x+.5),G(hover.y+.5),G(MAC.range),0,7);cx.stroke()}}
+  // towers
+  for(const t of S.towers){
+    const x=G(t.x+.5),y=G(t.y+.5),r=tile*.38*(1+t.eat*.8);
+    if(t===selected){cx.strokeStyle='rgba(255,255,255,.4)';cx.lineWidth=2;cx.beginPath();cx.arc(x,y,G(MAC.range),0,7);cx.stroke()}
+    if(t.target&&t.eat>0){const p=posAt(t.target.d);cx.strokeStyle='rgba(230,240,255,.7)';cx.lineWidth=tile*.14;cx.beginPath();cx.moveTo(x,y);cx.lineTo(G(p.x),G(p.y));cx.stroke()}
+    cx.fillStyle='#dfe8f0';cx.beginPath();cx.arc(x,y,r,0,7);cx.fill();
+    cx.fillStyle='#5b6c8f';cx.beginPath();cx.arc(x+r*.15,y-r*.1,r*.42,0,7);cx.fill();
+  }
+  // viruses: plain circle with spike knobs
+  for(const v of S.viruses){
+    const p=posAt(v.d),x=G(p.x),y=G(p.y),r=tile*ALPHA.r;
+    cx.fillStyle='#ff4d4d';
+    for(let i=0;i<8;i++){const a=v.spin+i*Math.PI/4;cx.beginPath();cx.arc(x+Math.cos(a)*r*1.35,y+Math.sin(a)*r*1.35,r*.25,0,7);cx.fill()}
+    cx.beginPath();cx.arc(x,y,r,0,7);cx.fill();
+    cx.fillStyle='rgba(0,0,0,.5)';cx.fillRect(x-r,y-r*1.9,r*2,3);cx.fillStyle='#7ee787';cx.fillRect(x-r,y-r*1.9,r*2*Math.max(0,v.hp/v.max),3);
+  }
+  for(const f of S.fx){if(f.k==='pop'){cx.strokeStyle=`rgba(255,200,200,${f.t*2.5})`;cx.lineWidth=2;cx.beginPath();cx.arc(G(f.x),G(f.y),tile*(.6-f.t),0,7);cx.stroke()}}
+  cx.restore();
+  if(S.fx.some(f=>f.k==='leak')){cx.fillStyle='rgba(255,40,40,.18)';cx.fillRect(0,0,cv.width,cv.height)}
+}
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000||0);last=now;
+  if(S&&$('start').hidden){for(let i=0;i<speed;i++)step(dt)}
+  if(tipT>0){tipT-=dt;if(tipT<=0)$('tip').style.opacity=0}
+  if(S)draw();
+  requestAnimationFrame(frame);
+}
+newGame();resize();requestAnimationFrame(frame);
+// test hook
+window.__fc={get S(){return S},step,build,startWave,canBuild,MAC,ALPHA,WAVES,pathLen,newGame};
 })();
 </script>
-</body></html>
+</body>
+</html>

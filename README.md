@@ -1,9 +1,7 @@
 # Fuck COVID
 
-A 3D browser game: you are the immune system, hunting COVID through a procedurally generated host.
+A tower defense game where you are the immune system, fighting back against COVID.
 
-- Pick an immune cell: neutrophil (fast fire), macrophage (tank, heavy hits), killer T cell (shreds infected cells, piercing shots) or B cell (homing antibody bolts that tag virions).
-- Fight your way through three organs and into the lungs, clear every cluster of infected cells and destroy the super-spreader before the viral load overwhelms the host.
-- Rogue-like level-ups, abilities and synergies.
+This is the first rough playable slice: one stage in the lungs, one tower (the macrophage, which eats virus in range), one variant (Alpha) over 8 waves, and energy earned by killing virus. Plain shapes on purpose; towers, variants and later stages get added bit by bit.
 
-Rebuilt from Phagos, my white blood cell game. Single file: open `index.html` in a browser (three.js r128 loads from cdnjs).
+Single file: open `index.html` in a browser. No dependencies.
