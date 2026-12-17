@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fuck COVID</title>
-<meta name="claude:search" content="Fuck COVID: an action game of revenge on COVID. You steer a killer T cell from the windpipe down to the alveoli, area by area, and slash the Alpha variant up close, with splats, screen shake and a climbing combo counter. First rough playable version.">
+<meta name="claude:search" content="Fuck COVID: an action game of revenge on COVID. You steer a killer T cell from the windpipe down to the alveoli, area by area, and slash the Alpha variant up close as it rides the current of each breath; infected cells become virus factories you must destroy, with splats, screen shake and a climbing combo counter. First rough playable version.">
 <style>
 /* Rough first slice: plain shapes on purpose. Dark 2020-lockdown screens around a pink lung arena. */
 :root{--bg:#0b0c0e;--ink:#eef1f4;--muted:#8b949e;--accent:#ff3b3b;--ok:#7ee787;--line:#2b3139}
@@ -34,7 +34,7 @@ button{font:inherit;color:#fff;background:var(--accent);border:0;border-radius:8
     <h1>Fuck COVID</h1>
     <div class="ticker">Lockdown announced · Streets empty · Graduation cancelled · Stay home ·</div>
     <p>You graduated into an empty world. Now the virus is in the lungs, and this time you get to hit back.</p>
-    <p class="small">You are a killer T cell. Fight your way from the windpipe down to the alveoli. Slash every virion before it reaches the lung cells, and chain kills to keep your combo alive.</p>
+    <p class="small">You are a killer T cell. Fight your way from the windpipe down to the alveoli. Virions ride the current of each breath. If one reaches a lung cell, the cell becomes a factory that bursts out more virus until you kill it. Chain kills to keep your combo alive.</p>
     <p class="small"><kbd>WASD</kbd> move · <kbd>mouse</kbd> aim · <kbd>click</kbd> or <kbd>J</kbd> slash · <kbd>right click</kbd> or <kbd>Shift</kbd> dash strike<br>Touch: drag on the left to move. Use the buttons on the right to slash and dash (or tap to slash, swipe to dash).</p>
     <button id="play">Fight back</button>
   </div>
@@ -57,7 +57,12 @@ button{font:inherit;color:#fff;background:var(--accent);border:0;border-radius:8
 const W=1200,H=750;                 // world size, scaled to fit the screen
 const WAVES=8;
 const P={r:22,speed:310,hp:100,slashCd:.22,slashRange:100,slashArc:2.3,slashDmg:34,dashCd:1.1,dashDist:230,dashTime:.13,dashDmg:50,iframes:.8,regen:4,regenDelay:2};
-const ALPHA={name:'Alpha',r:15,hp:30,speed:72,chase:118,aggro:210,touchDmg:5,infect:6,score:10};
+// virions can't swim: they ride the current and home in on healthy cells (seek), they never chase you
+const ALPHA={name:'Alpha',r:15,hp:30,seek:62,touchDmg:5,score:10};
+// an infected cell is a factory: it bursts out a swarm every cycle until your T cell kills it
+const FACTORY={hp:110,first:5,cycle:6.5,swarm:4,infect:2,burst:4,blastR:110,blastDmg:12,score:60,r:44};
+// breathing drives the current: inhale pulls everything deeper, exhale pushes it back out
+const BREATH={period:5,bias:.25,playerK:.5};
 const COMBO_TIME=2.4;
 const LUNG_MAX=100;
 
@@ -78,22 +83,22 @@ let audio=null;
 // the cells the virus wants to infect (targets), where the virus comes in, where you arrive and the exit.
 const WAVES_PER_AREA=2;
 const AREAS=[
-  {name:'Windpipe',bg:'#3d1d27',tube:'#4f2733',rings:true,lining:'#c98a9a',
+  {name:'Windpipe',flow:170,bg:'#3d1d27',tube:'#4f2733',rings:true,lining:'#c98a9a',
    paths:[[320,600,-60,600,H+60]],
    targets:[{x:450,y:250},{x:760,y:340},{x:450,y:500},{x:750,y:620}],
    spawns:[{x:470,y:-20},{x:600,y:-20},{x:730,y:-20},{x:-20,y:140},{x:W+20,y:140}],
    start:{x:600,y:400},exit:{x:600,y:H}},
-  {name:'Bronchi',bg:'#3a1b25',tube:'#4c2531',lining:'#c98a9a',
+  {name:'Bronchi',flow:120,bg:'#3a1b25',tube:'#4c2531',lining:'#c98a9a',
    paths:[[220,600,-60,600,260],[150,600,260,250,H+60],[150,600,260,W+60,300]],
    targets:[{x:430,y:470},{x:300,y:660},{x:880,y:200},{x:820,y:440}],
    spawns:[{x:600,y:-20},{x:-20,y:260},{x:-20,y:600},{x:250,y:H+20}],
    start:{x:600,y:60},exit:{x:W,y:300}},
-  {name:'Bronchioles',bg:'#381a24',tube:'#4a2430',lining:'#cf90a0',
+  {name:'Bronchioles',flow:70,bg:'#381a24',tube:'#4a2430',lining:'#cf90a0',
    paths:[[70,-60,375,300,375],[50,300,375,520,170,820,120,W+60,200],[50,300,375,560,560,780,420,880,H+60],[40,520,170,720,300,780,420],[40,560,560,420,H+60],[40,820,120,1000,-60]],
    targets:[{x:540,y:170},{x:560,y:560},{x:800,y:420},{x:1050,y:190},{x:420,y:690}],
    spawns:[{x:-20,y:120},{x:-20,y:630},{x:1000,y:-20},{x:W+20,y:200},{x:420,y:H+20}],
    start:{x:60,y:375},exit:{x:880,y:H}},
-  {name:'Alveoli',bg:'#3a1b25',tube:'#4a2430',lining:'#c86e82',alv:true,
+  {name:'Alveoli',flow:18,bg:'#3a1b25',tube:'#4a2430',lining:'#c86e82',alv:true,
    paths:[[46,880,-60,880,200,700,250,380,380,0,380],[46,380,380,560,0],[46,700,250,1040,330],[46,380,380,600,560,900,640],[46,0,120,380,380],[46,0,620,380,380],[46,300,H,380,380],[46,880,200,1110,480]],
    targets:[{x:1040,y:330},{x:1110,y:480},{x:900,y:640},{x:640,y:600},{x:1100,y:150},{x:760,y:180}],
    spawns:[{x:-20,y:120},{x:-20,y:380},{x:-20,y:620},{x:250,y:-20},{x:560,y:-20},{x:300,y:H+20}],
@@ -106,20 +111,34 @@ function newGame(){
      area:0,exitOpen:false,trans:0,transDone:false,
      p:{x:0,y:0,vx:0,vy:0,face:0,hp:P.hp,slash:0,slashT:0,dash:0,dashT:0,dashDir:0,inv:0,hitList:null},
      lungs:LUNG_MAX,alv:[],
-     v:[],parts:[],splats:[],texts:[],slashes:[],
+     v:[],parts:[],splats:[],texts:[],slashes:[],streaks:[],
      combo:0,comboT:0,best:0,kills:0,score:0,shake:0,stop:0,flash:0,banner:null};
   enterArea(0);
 }
 function enterArea(i){
   const A=AREAS[i];S.area=i;S.exitOpen=false;
-  S.alv=A.targets.map(a=>({...a,inf:0}));
+  S.alv=A.targets.map(a=>({...a,state:'ok',hp:0,max:FACTORY.hp,burstT:0,flash:0,pulse:0}));
+  S.streaks=[];
   S.splats=[];S.parts=[];S.slashes=[];S.texts=[];
   const p=S.p;p.x=A.start.x;p.y=A.start.y;p.vx=p.vy=0;
   if(i>0){S.between=1.4;S.banner={text:`${A.name}`,t:1.4}}
 }
 const TRANS_TIME=.7;
 function goDeeper(){S.trans=TRANS_TIME;S.transDone=false;S.exitOpen=false;sfx('whoosh')}
-function waveSize(w){return 8+w*5}
+// ---------- current ----------
+// flow runs along each airway, outer end to deep end, strongest at its middle; breath() is + on inhale, - on exhale
+function breath(){return Math.sin(S.t*Math.PI*2/BREATH.period)+BREATH.bias}
+function flowAt(x,y){
+  const A=AREAS[S.area];let best=null,bd=1e9;
+  for(const pth of A.paths){const w=pth[0];for(let i=1;i+3<pth.length;i+=2){
+    const ax=pth[i],ay=pth[i+1],bx=pth[i+2],by=pth[i+3],dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy)||1;
+    const t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(L*L))),d=Math.hypot(x-(ax+dx*t),y-(ay+dy*t))-w/2;
+    if(d<bd){bd=d;best={ux:dx/L,uy:dy/L}}}}
+  if(!best)return{x:0,y:0};
+  const k=bd<=0?1:Math.max(0,1-bd/90),f=A.flow*k*breath();
+  return{x:best.ux*f,y:best.uy*f};
+}
+function waveSize(w){return 6+w*4}
 function nextWave(){
   S.wave++;S.queue=waveSize(S.wave);S.spawnT=0;
   S.banner={text:`${AREAS[S.area].name} · Wave ${S.wave} · Alpha variant`,t:1.8};
@@ -161,7 +180,8 @@ function endTouch(e){
 cv.addEventListener('pointerup',endTouch);cv.addEventListener('pointercancel',endTouch);
 
 // ---------- actions ----------
-function nearestVirus(x,y,max){let b=null,bd=max||1e9;for(const v of S.v){const d=Math.hypot(v.x-x,v.y-y);if(d<bd){bd=d;b=v}}return b}
+function nearestVirus(x,y,max){let b=null,bd=max||1e9;for(const v of S.v){const d=Math.hypot(v.x-x,v.y-y);if(d<bd){bd=d;b=v}}
+  for(const a of S.alv)if(a.state==='infected'){const d=Math.hypot(a.x-x,a.y-y)-FACTORY.r*.6;if(d<bd){bd=d;b=a}}return b}
 function aimFace(auto){
   const p=S.p;
   if(!auto&&mouse.used){p.face=Math.atan2(mouse.y-p.y,mouse.x-p.x);return}
@@ -180,6 +200,13 @@ function slash(auto){
     if(Math.abs(da)>P.slashArc/2&&d>P.r+v.r)continue;
     damage(v,P.slashDmg,Math.atan2(dy,dx),280);hit++;
   }
+  for(const a of S.alv){
+    if(a.state!=='infected')continue;
+    const dx=a.x-p.x,dy=a.y-p.y,d=Math.hypot(dx,dy);if(d>P.slashRange+FACTORY.r*.7)continue;
+    let da=Math.atan2(dy,dx)-p.face;da=Math.atan2(Math.sin(da),Math.cos(da));
+    if(Math.abs(da)>P.slashArc/2+.4&&d>P.r+FACTORY.r)continue;
+    hitFactory(a,P.slashDmg,Math.atan2(dy,dx));hit++;
+  }
   if(hit)S.shake=Math.max(S.shake,4+hit*1.5);
 }
 function dash(auto){
@@ -191,6 +218,29 @@ function dash(auto){
   p.dash=P.dashCd;p.dashT=P.dashTime;p.dashDir=p.face;p.inv=Math.max(p.inv,P.dashTime+.1);p.hitList=new Set();
   S.slashes.push({x:p.x,y:p.y,a:p.face,t:.18,dash:true});
   sfx('dash');S.shake=Math.max(S.shake,6);
+}
+function hitFactory(a,dmg,ang){
+  a.hp-=dmg;a.flash=.1;
+  if(a.hp>0){sfx('hit');S.shake=Math.max(S.shake,6);return}
+  // factory down: the biggest kill in the game
+  a.state='dead';S.kills++;S.combo+=3;S.comboT=COMBO_TIME;S.best=Math.max(S.best,S.combo);
+  const mult=1+Math.floor(S.combo/5)*.5,pts=Math.round(FACTORY.score*mult);S.score+=pts;
+  for(let i=0;i<60;i++){const b=Math.random()*7,sp=150+Math.random()*560;S.parts.push({x:a.x,y:a.y,vx:Math.cos(b)*sp,vy:Math.sin(b)*sp,r:3+Math.random()*7,t:.4+Math.random()*.6,max:1,c:Math.random()<.4?'#c9f27a':'#ff3b3b'})}
+  for(let i=0;i<3;i++)S.splats.push({x:a.x+(Math.random()-.5)*40,y:a.y+(Math.random()-.5)*40,r:26+Math.random()*16,a:0,blobs:Array.from({length:6},()=>({a:Math.random()*7,d:.6+Math.random()*.9,r:.25+Math.random()*.35}))});
+  S.stop=.12;S.shake=Math.max(S.shake,24);S.flash=.3;
+  S.texts.push({x:a.x,y:a.y-50,s:'Factory down +'+pts,t:1.1});
+  sfx('big');sfx('pop');
+}
+function burst(a){
+  // the factory pops open and spits out a swarm
+  const n=FACTORY.swarm+Math.floor(S.wave/3);
+  for(let i=0;i<n;i++){const b=Math.random()*7,hp=ALPHA.hp*(1+.15*(S.wave-1));
+    S.v.push({x:a.x+Math.cos(b)*30,y:a.y+Math.sin(b)*30,vx:Math.cos(b)*260,vy:Math.sin(b)*260,r:ALPHA.r,hp,max:hp,spin:Math.random()*7,flash:0,dead:false,wob:Math.random()*7,born:.6})}
+  S.lungs-=FACTORY.burst;S.shake=Math.max(S.shake,12);
+  for(let i=0;i<20;i++){const b=Math.random()*7;S.parts.push({x:a.x,y:a.y,vx:Math.cos(b)*300,vy:Math.sin(b)*300,r:3+Math.random()*4,t:.4,max:.4,c:'#c9f27a'})}
+  S.texts.push({x:a.x,y:a.y-50,s:'burst',t:.9,bad:true});sfx('hurt');
+  const p=S.p,d=Math.hypot(p.x-a.x,p.y-a.y);
+  if(d<FACTORY.blastR&&p.inv<=0&&p.dashT<=0){p.hp-=FACTORY.blastDmg;p.lastHit=0;p.inv=P.iframes;S.flash=.2;const b=Math.atan2(p.y-a.y,p.x-a.x);p.vx+=Math.cos(b)*500;p.vy+=Math.sin(b)*500}
 }
 function damage(v,dmg,ang,kb){
   if(v.dead)return;
@@ -232,7 +282,8 @@ function step(dt){
   }
   S.t+=dt;const p=S.p;
   // waves: two per area, then an airway opens and you walk on
-  if(S.queue===0&&S.v.length===0&&!S.exitOpen){
+  const factories=S.alv.some(a=>a.state==='infected');
+  if(S.queue===0&&S.v.length===0&&!factories&&!S.exitOpen){
     if(S.wave>=WAVES){S.between-=dt;if(S.between<=0){end(true);return}}
     else if(S.wave>0&&S.wave%WAVES_PER_AREA===0&&S.wave/WAVES_PER_AREA===S.area+1){
       S.exitOpen=true;S.banner={text:'Area clear. Go deeper →',t:2.2};sfx('big');
@@ -243,32 +294,49 @@ function step(dt){
     S.queue--;S.spawnT=Math.max(.18,.75-S.wave*.06);
     const SP=AREAS[S.area].spawns,sp=SP[(Math.random()*SP.length)|0];
     const hp=ALPHA.hp*(1+.15*(S.wave-1));
-    S.v.push({x:sp.x+(Math.random()-.5)*40,y:sp.y+(Math.random()-.5)*40,vx:0,vy:0,r:ALPHA.r,hp,max:hp,spin:Math.random()*7,flash:0,dead:false,target:(Math.random()*S.alv.length)|0,wob:Math.random()*7});
+    S.v.push({x:sp.x+(Math.random()-.5)*40,y:sp.y+(Math.random()-.5)*40,vx:0,vy:0,r:ALPHA.r,hp,max:hp,spin:Math.random()*7,flash:0,dead:false,wob:Math.random()*7});
   }}
   // player
   p.lastHit=(p.lastHit||0)+dt;if(p.lastHit>P.regenDelay)p.hp=Math.min(P.hp,p.hp+P.regen*dt);p.slash=Math.max(0,p.slash-dt);p.slashT=Math.max(0,p.slashT-dt);p.dash=Math.max(0,p.dash-dt);p.inv=Math.max(0,p.inv-dt);
   if(p.dashT>0){
     p.dashT-=dt;const s=P.dashDist/P.dashTime;p.x+=Math.cos(p.dashDir)*s*dt;p.y+=Math.sin(p.dashDir)*s*dt;
     for(const v of S.v){if(!p.hitList.has(v)&&Math.hypot(v.x-p.x,v.y-p.y)<P.r+v.r+14){p.hitList.add(v);damage(v,P.dashDmg,p.dashDir,360)}}
+    for(const a of S.alv){if(a.state==='infected'&&!p.hitList.has(a)&&Math.hypot(a.x-p.x,a.y-p.y)<P.r+FACTORY.r+10){p.hitList.add(a);hitFactory(a,P.dashDmg,p.dashDir)}}
     if(Math.random()<.8)S.parts.push({x:p.x,y:p.y,vx:0,vy:0,r:P.r*.8,t:.2,max:.2,c:'rgba(150,255,170,.5)'});
   }else{
     const mv=moveVec();p.vx+=(mv.x*P.speed-p.vx)*Math.min(1,dt*14);p.vy+=(mv.y*P.speed-p.vy)*Math.min(1,dt*14);
-    p.x+=p.vx*dt;p.y+=p.vy*dt;
+    const fl=flowAt(p.x,p.y);
+    p.x+=(p.vx+fl.x*BREATH.playerK)*dt;p.y+=(p.vy+fl.y*BREATH.playerK)*dt;
     if(mouse.used&&!touch.moveId)p.face=Math.atan2(mouse.y-p.y,mouse.x-p.x);
     else if(mv.x||mv.y)p.face=Math.atan2(mv.y,mv.x);
   }
   p.x=Math.max(P.r,Math.min(W-P.r,p.x));p.y=Math.max(P.r,Math.min(H-P.r,p.y));
-  // viruses: drift to an alveolus, turn on you when you come close
+  // virions: carried by the current, drawn to the nearest healthy cell
   for(const v of S.v){
-    v.spin+=dt*1.4;v.wob+=dt*3;v.flash=Math.max(0,v.flash-dt);
-    let tx,ty,sp;const dp=Math.hypot(p.x-v.x,p.y-v.y);
-    if(dp<ALPHA.aggro){tx=p.x;ty=p.y;sp=ALPHA.chase}else{let a=S.alv[v.target];if(a.inf>=1){v.target=S.alv.findIndex(q=>q.inf<1);if(v.target<0)v.target=0;a=S.alv[v.target]}tx=a.x;ty=a.y;sp=ALPHA.speed}
-    const dx=tx-v.x,dy=ty-v.y,d=Math.hypot(dx,dy)||1;
-    v.vx+=(dx/d*sp+Math.cos(v.wob)*25-v.vx)*Math.min(1,dt*3);v.vy+=(dy/d*sp+Math.sin(v.wob)*25-v.vy)*Math.min(1,dt*3);
+    v.spin+=dt*1.4;v.wob+=dt*3;v.flash=Math.max(0,v.flash-dt);if(v.born)v.born=Math.max(0,v.born-dt);
+    let tx=0,ty=0,bd=1e9;for(const a of S.alv)if(a.state==='ok'){const d=Math.hypot(a.x-v.x,a.y-v.y);if(d<bd){bd=d;tx=a.x;ty=a.y}}
+    const fl=flowAt(v.x,v.y);let sx=0,sy=0;
+    if(bd===1e9){tx=p.x;ty=p.y;bd=0} // no healthy cells left: they come for you
+    {const dx=tx-v.x,dy=ty-v.y,d=Math.hypot(dx,dy)||1,k=ALPHA.seek*(d<220?1.6:1);sx=dx/d*k;sy=dy/d*k}
+    v.vx+=(fl.x+sx+Math.cos(v.wob)*22-v.vx)*Math.min(1,dt*2.5);v.vy+=(fl.y+sy+Math.sin(v.wob)*22-v.vy)*Math.min(1,dt*2.5);
     v.x+=v.vx*dt;v.y+=v.vy*dt;
+    // swept off the map by an exhale: it drifts back in from the edge
+    v.x=Math.max(-25,Math.min(W+25,v.x));v.y=Math.max(-25,Math.min(H+25,v.y));
+    const dp=Math.hypot(p.x-v.x,p.y-v.y);
     if(dp<P.r+v.r&&p.inv<=0&&p.dashT<=0){p.hp-=ALPHA.touchDmg;p.lastHit=0;p.inv=P.iframes;S.shake=Math.max(S.shake,10);S.flash=.15;sfx('hurt');const a=Math.atan2(v.y-p.y,v.x-p.x);v.vx+=Math.cos(a)*300;v.vy+=Math.sin(a)*300}
-    for(const a of S.alv){if(Math.hypot(a.x-v.x,a.y-v.y)<46+v.r){v.dead=true;v.leaked=true;a.inf=Math.min(1,a.inf+.22);S.lungs-=ALPHA.infect;S.shake=Math.max(S.shake,5);S.texts.push({x:a.x,y:a.y-40,s:'infected',t:.9,bad:true});sfx('hurt');break}}
+    if(!v.born)for(const a of S.alv){if(a.state==='ok'&&Math.hypot(a.x-v.x,a.y-v.y)<40+v.r){
+      v.dead=true;a.state='infected';a.hp=a.max=FACTORY.hp*(1+.1*(S.wave-1));a.burstT=FACTORY.first;
+      S.lungs-=FACTORY.infect;S.shake=Math.max(S.shake,6);S.texts.push({x:a.x,y:a.y-46,s:'infected',t:.9,bad:true});sfx('hurt');break}}
   }
+  // factories count down to their next burst
+  for(const a of S.alv){a.flash=Math.max(0,a.flash-dt);if(a.state!=='infected')continue;a.pulse+=dt*(3+6*(1-a.burstT/FACTORY.cycle));
+    a.burstT-=dt;if(a.burstT<=0){burst(a);a.burstT=FACTORY.cycle}}
+  // streaks that show the current
+  const A=AREAS[S.area];
+  if(A.flow>30){const n=Math.random()<dt*A.flow*.4?2:0;for(let i=0;i<n;i++){const pth=A.paths[(Math.random()*A.paths.length)|0],seg=1+2*((Math.random()*((pth.length-3)/2))|0),t=Math.random(),w=pth[0]*(Math.random()-.5)*.8;
+    const ax=pth[seg],ay=pth[seg+1],bx=pth[seg+2],by=pth[seg+3],L=Math.hypot(bx-ax,by-ay)||1;
+    S.streaks.push({x:ax+(bx-ax)*t-(by-ay)/L*w,y:ay+(by-ay)*t+(bx-ax)/L*w,t:1.4})}}
+  for(const q of S.streaks){const fl=flowAt(q.x,q.y);q.vx=fl.x;q.vy=fl.y;q.x+=fl.x*dt;q.y+=fl.y*dt;q.t-=dt}S.streaks=S.streaks.filter(q=>q.t>0);
   // keep viruses from stacking
   for(let i=0;i<S.v.length;i++)for(let j=i+1;j<S.v.length;j++){const a=S.v[i],b=S.v[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),m=a.r+b.r;if(d>0&&d<m){const k=(m-d)/d*.5;a.x-=dx*k;a.y-=dy*k;b.x+=dx*k;b.y+=dy*k}}
   S.v=S.v.filter(v=>!v.dead);
@@ -287,7 +355,7 @@ function end(won,why){
   $('endDate').textContent=won?'Not this time':'March 2020, again';
   $('endTitle').textContent=won?'Revenge served':'Lockdown extended';
   $('endText').textContent=won?'You fought from the windpipe down to the alveoli. Every wave of the Alpha variant is dead and the lungs are still breathing. This is only the first stage.'
-    :why==='cell'?`Your T cell went down on wave ${S.wave}, in the ${AREAS[S.area].name.toLowerCase()}. Dash through the crowds instead of standing in them.`:`The virus took the lungs on wave ${S.wave}, in the ${AREAS[S.area].name.toLowerCase()}. Cut them off before they reach the pink cells.`;
+    :why==='cell'?`Your T cell went down on wave ${S.wave}, in the ${AREAS[S.area].name.toLowerCase()}. Dash through the crowds instead of standing in them.`:`The virus took the lungs on wave ${S.wave}, in the ${AREAS[S.area].name.toLowerCase()}. Kill infected cells fast, before they burst again.`;
   $('endStats').innerHTML=`<span>Kills</span><b>${S.kills}</b><span>Best combo</span><b>${S.best}</b><span>Score</span><b>${S.score}</b><span>Lung health</span><b>${Math.round(S.lungs)}%</b>`;
   setTimeout(()=>{$('end').hidden=false},won?600:900);
 }
@@ -320,6 +388,8 @@ function draw(){
   cx.fillStyle=A.bg;cx.fillRect(0,0,W,H);
   cx.strokeStyle=A.tube;cx.lineCap='round';cx.lineJoin='round';
   for(const pth of A.paths){cx.lineWidth=pth[0];cx.beginPath();cx.moveTo(pth[1],pth[2]);for(let i=3;i<pth.length;i+=2)cx.lineTo(pth[i],pth[i+1]);cx.stroke()}
+  cx.lineCap='round';
+  for(const q of S.streaks){const sp=Math.hypot(q.vx,q.vy);if(sp<8)continue;cx.strokeStyle=`rgba(255,220,230,${.22*Math.min(1,q.t)})`;cx.lineWidth=3;cx.beginPath();cx.moveTo(q.x,q.y);cx.lineTo(q.x-q.vx*.16,q.y-q.vy*.16);cx.stroke()}
   if(A.rings){cx.strokeStyle='rgba(255,200,215,.07)';cx.lineWidth=14;for(let y=20;y<H;y+=70){cx.beginPath();cx.moveTo(460,y);cx.quadraticCurveTo(600,y+26,740,y);cx.stroke()}}
   // the airway out, once the area is clear
   if(S.exitOpen&&A.exit){
@@ -331,12 +401,18 @@ function draw(){
   for(const s of S.splats){cx.fillStyle='rgba(150,20,30,.55)';cx.beginPath();cx.arc(s.x,s.y,s.r,0,7);cx.fill();for(const b of s.blobs){cx.beginPath();cx.arc(s.x+Math.cos(b.a)*s.r*b.d*1.4,s.y+Math.sin(b.a)*s.r*b.d*1.4,s.r*b.r,0,7);cx.fill()}}
   // alveoli
   for(const a of S.alv){
-    // grape-like alveoli deep in, flatter patches of airway lining further up
-    const lit=A.alv?[200,110,130]:[205,140,155];
-    cx.fillStyle=`rgb(${lit[0]-a.inf*80|0},${lit[1]-a.inf*90|0},${lit[2]-a.inf*100|0})`;
-    const n=A.alv?6:5,rr=A.alv?20:17;
-    for(let i=0;i<n;i++){const ang=i/n*Math.PI*2+(A.alv?0:.3);cx.beginPath();cx.arc(a.x+Math.cos(ang)*22,a.y+Math.sin(ang)*(A.alv?22:14),rr,0,7);cx.fill()}
-    cx.beginPath();cx.arc(a.x,a.y,22,0,7);cx.fill();
+    // grape-like alveoli deep in, flatter patches of airway lining further up; infected = a pulsing factory, dead = a dark scar
+    const inf=a.state==='infected',dead=a.state==='dead',sc=inf?1+.08*Math.sin(a.pulse):1;
+    cx.fillStyle=a.flash>0?'#ffffff':dead?'#24151a':inf?'#8a5a7a':A.alv?'#c86e82':'#cd8c9b';
+    const n=A.alv?6:5,rr=(A.alv?20:17)*sc;
+    for(let i=0;i<n;i++){const ang=i/n*Math.PI*2+(A.alv?0:.3);cx.beginPath();cx.arc(a.x+Math.cos(ang)*22*sc,a.y+Math.sin(ang)*(A.alv?22:14)*sc,rr,0,7);cx.fill()}
+    cx.beginPath();cx.arc(a.x,a.y,22*sc,0,7);cx.fill();
+    if(inf){
+      // virions crowding inside, and a ring that runs down to the next burst
+      for(let i=0;i<5;i++){const b=a.pulse*.4+i*1.26;cx.fillStyle='#ff3b3b';cx.beginPath();cx.arc(a.x+Math.cos(b)*13,a.y+Math.sin(b)*10,4.5,0,7);cx.fill()}
+      const k=a.burstT/FACTORY.cycle;cx.strokeStyle=k<.3?'#ffd166':'#c9f27a';cx.lineWidth=4;cx.beginPath();cx.arc(a.x,a.y,FACTORY.r+8,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,k));cx.stroke();
+      cx.fillStyle='rgba(0,0,0,.5)';cx.fillRect(a.x-24,a.y+FACTORY.r+16,48,5);cx.fillStyle='#7ee787';cx.fillRect(a.x-24,a.y+FACTORY.r+16,48*a.hp/a.max,5);
+    }
   }
   // viruses
   for(const v of S.v){virus(v.x,v.y,v.r,v.spin,v.flash>0?'#ffffff':'#ff3b3b');if(v.hp<v.max){cx.fillStyle='rgba(0,0,0,.5)';cx.fillRect(v.x-14,v.y-v.r-14,28,4);cx.fillStyle='#ffd166';cx.fillRect(v.x-14,v.y-v.r-14,28*v.hp/v.max,4)}}
@@ -375,6 +451,10 @@ function hud(){
   const m=14;
   bar(m,m+16,180,8,S.p.hp/P.hp,'#7ee787','T cell');
   bar(m,m+48,180,8,S.lungs/LUNG_MAX,'#ff8fa3','Lungs');
+  const br=breath(),A=AREAS[S.area],nf=S.alv.filter(a=>a.state==='infected').length;
+  cx.textAlign='left';cx.font='600 12px system-ui';cx.fillStyle='#c9d1d9';
+  cx.fillText(A.flow>30?(br>0?'Breathing in · current pulls deeper':'Breathing out · current pushes back'):'Still air',m,m+80);
+  if(nf){cx.fillStyle='#c9f27a';cx.fillText(`${nf} infected cell${nf>1?'s':''} pumping out virus`,m,m+98)}
   cx.textAlign='right';cx.fillStyle='#c9d1d9';cx.font='600 13px system-ui';cx.fillText(`${AREAS[S.area].name} ${S.area+1}/${AREAS.length} · Wave ${Math.max(1,S.wave)}/${WAVES}`,innerWidth-m,m+18);
   cx.fillStyle='#fff';cx.font='700 18px system-ui';cx.fillText(S.score,innerWidth-m,m+40);
   if(S.combo>=2){
@@ -407,7 +487,7 @@ function frame(now){
 $('play').onclick=()=>{ensureAudio();$('start').hidden=true;newGame()};
 $('again').onclick=()=>{$('end').hidden=true;newGame()};
 newGame();resize();requestAnimationFrame(frame);
-window.__fc={get S(){return S},step,slash,dash,keys,mouse,newGame,WAVES,AREAS,touch};
+window.__fc={get S(){return S},flowAt,breath,step,slash,dash,keys,mouse,newGame,WAVES,AREAS,touch};
 })();
 </script>
 </body>
