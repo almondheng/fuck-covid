@@ -4,57 +4,39 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Fuck COVID</title>
-<meta name="claude:search" content="Fuck COVID: a tower defense game where you are the immune system. Place macrophages along the airways to stop waves of the Alpha variant before they reach the lungs. First rough playable version.">
+<meta name="claude:search" content="Fuck COVID: an action game of revenge on COVID. You steer a killer T cell through the lungs and slash the Alpha variant up close, with splats, screen shake and a climbing combo counter. First rough playable version.">
 <style>
-/* Rough first slice: plain shapes on purpose. Dark 2020-lockdown screens around a pink lung-tissue battlefield. */
-:root{--bg:#0d0f12;--ink:#e9edf1;--muted:#8b949e;--accent:#ff4d4d;--ok:#7ee787;--panel:#161b22;--line:#30363d}
+/* Rough first slice: plain shapes on purpose. Dark 2020-lockdown screens around a pink lung arena. */
+:root{--bg:#0b0c0e;--ink:#eef1f4;--muted:#8b949e;--accent:#ff3b3b;--ok:#7ee787;--line:#2b3139}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
-#wrap{position:fixed;inset:0;display:flex;flex-direction:column}
-#hud{display:flex;gap:10px;align-items:center;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
-.stat{font-variant-numeric:tabular-nums;white-space:nowrap}
-.stat b{color:var(--ink)}.stat span{color:var(--muted)}
-.spacer{flex:1}
-button{font:inherit;color:var(--ink);background:#21262d;border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer}
-button:hover:not(:disabled){border-color:var(--muted)}
-button:disabled{opacity:.45;cursor:default}
-button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
-button.sel{outline:2px solid var(--ok)}
-#stage{flex:1;position:relative;min-height:0}
-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-#tip{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgba(13,15,18,.85);border:1px solid var(--line);border-radius:8px;padding:6px 12px;color:var(--muted);font-size:13px;pointer-events:none;max-width:92%;text-align:center}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 .screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(8,9,11,.94);padding:20px;z-index:5}
 .screen[hidden]{display:none}
 .card{max-width:460px;width:100%}
 .date{font-family:ui-monospace,Menlo,monospace;color:var(--muted);font-size:13px;letter-spacing:.08em;text-transform:uppercase}
 .ticker{font-family:ui-monospace,Menlo,monospace;color:var(--accent);font-size:13px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px 0;margin:14px 0;white-space:nowrap;overflow:hidden}
-h1{font-size:44px;line-height:1;margin:6px 0 10px;letter-spacing:-.02em}
+h1{font-size:46px;line-height:1;margin:6px 0 10px;letter-spacing:-.02em}
 p{color:#c9d1d9;margin:0 0 12px}
 .small{font-size:13px;color:var(--muted)}
+kbd{font-family:ui-monospace,Menlo,monospace;font-size:12px;border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:var(--ink)}
+button{font:inherit;color:#fff;background:var(--accent);border:0;border-radius:8px;padding:10px 18px;font-weight:600;cursor:pointer}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;margin:0 0 16px;font-variant-numeric:tabular-nums}
+.stats span{color:var(--muted)}
 </style>
 </head>
 <body>
-<div id="wrap">
-  <div id="hud">
-    <div class="stat"><span>Energy</span> <b id="energy">0</b></div>
-    <div class="stat"><span>Lung health</span> <b id="lives">0</b></div>
-    <div class="stat"><span>Wave</span> <b id="wave">0</b></div>
-    <div class="spacer"></div>
-    <button id="buyMac" title="Macrophage: eats virus in range">Macrophage · 50</button>
-    <button id="speed">1×</button>
-    <button id="go" class="primary">Start wave</button>
-  </div>
-  <div id="stage"><canvas id="c"></canvas><div id="tip"></div></div>
-</div>
+<canvas id="c"></canvas>
 
 <div class="screen" id="start">
   <div class="card">
     <div class="date">March 2020</div>
     <h1>Fuck COVID</h1>
-    <div class="ticker" id="ticker">Lockdown announced · Streets empty · Graduation cancelled · Stay home ·</div>
-    <p>You graduated into an empty world. Now the virus is in the lungs, and this time you are the immune system.</p>
-    <p class="small">Place macrophages beside the airway. They eat any virus that comes close. Stop the Alpha variant before it reaches the alveoli.</p>
-    <button class="primary" id="play">Fight back</button>
+    <div class="ticker">Lockdown announced · Streets empty · Graduation cancelled · Stay home ·</div>
+    <p>You graduated into an empty world. Now the virus is in the lungs, and this time you get to hit back.</p>
+    <p class="small">You are a killer T cell. Slash every virion before it reaches the alveoli. Chain kills to keep your combo alive.</p>
+    <p class="small"><kbd>WASD</kbd> move · <kbd>mouse</kbd> aim · <kbd>click</kbd> or <kbd>J</kbd> slash · <kbd>right click</kbd> or <kbd>Shift</kbd> dash strike<br>Touch: drag on the left to move, tap on the right to slash, swipe on the right to dash.</p>
+    <button id="play">Fight back</button>
   </div>
 </div>
 
@@ -63,7 +45,8 @@ p{color:#c9d1d9;margin:0 0 12px}
     <div class="date" id="endDate"></div>
     <h1 id="endTitle"></h1>
     <p id="endText"></p>
-    <button class="primary" id="again">Play again</button>
+    <div class="stats" id="endStats"></div>
+    <button id="again">Again</button>
   </div>
 </div>
 
@@ -71,188 +54,276 @@ p{color:#c9d1d9;margin:0 0 12px}
 (()=>{
 'use strict';
 // ---------- tuning ----------
-const COLS=16, ROWS=10;
-const START_ENERGY=120, START_LIVES=20, WAVES=8;
-const MAC={name:'Macrophage',cost:50,range:2.3,dmg:7,rate:.55,sell:.7};
-const ALPHA={name:'Alpha',hp:22,speed:1.25,reward:6,r:.28};
-// Airway path in grid cells: enters from the trachea (top left), branches down into the alveoli (bottom right).
-const PATH=[[-1,1],[4,1],[4,4],[1,4],[1,8],[7,8],[7,3],[11,3],[11,6],[14,6],[14,8],[16.5,8]];
+const W=1200,H=750;                 // world size, scaled to fit the screen
+const WAVES=8;
+const P={r:22,speed:310,hp:100,slashCd:.22,slashRange:100,slashArc:2.3,slashDmg:34,dashCd:1.1,dashDist:230,dashTime:.13,dashDmg:50,iframes:.8,regen:4,regenDelay:2};
+const ALPHA={name:'Alpha',r:15,hp:30,speed:72,chase:118,aggro:210,touchDmg:5,infect:6,score:10};
+const COMBO_TIME=2.4;
+const LUNG_MAX=100;
 
-// ---------- state ----------
 const $=id=>document.getElementById(id);
-const cv=$('c'), cx=cv.getContext('2d');
-let S; // game state
-let tile=40, offX=0, offY=0, dpr=1;
-let placing=false, hover=null, selected=null, speed=1, last=0;
+const cv=$('c'),cx=cv.getContext('2d');
+let S,scale=1,ox=0,oy=0,dpr=1,last=0;
+const keys={};const mouse={x:W/2,y:H/2,used:false};
+const touch={moveId:null,mx:0,my:0,vx:0,vy:0,actId:null,ax:0,ay:0,at:0};
+let audio=null;
 
-const pathCells=new Set();
-(function markPath(){
-  for(let i=0;i<PATH.length-1;i++){
-    let [x0,y0]=PATH[i],[x1,y1]=PATH[i+1];
-    const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0))*4;
-    for(let k=0;k<=n;k++){const x=Math.round(x0+(x1-x0)*k/n),y=Math.round(y0+(y1-y0)*k/n);if(x>=0&&x<COLS)pathCells.add(x+','+y)}
-  }
-})();
-const segLen=[];let pathLen=0;
-for(let i=0;i<PATH.length-1;i++){const d=Math.hypot(PATH[i+1][0]-PATH[i][0],PATH[i+1][1]-PATH[i][1]);segLen.push(d);pathLen+=d}
-function posAt(dist){
-  let d=dist;
-  for(let i=0;i<segLen.length;i++){
-    if(d<=segLen[i]){const t=d/segLen[i];return{x:PATH[i][0]+(PATH[i+1][0]-PATH[i][0])*t+.5,y:PATH[i][1]+(PATH[i+1][1]-PATH[i][1])*t+.5}}
-    d-=segLen[i];
-  }
-  const p=PATH[PATH.length-1];return{x:p[0]+.5,y:p[1]+.5};
-}
+// alveoli clusters the virus wants to infect (right side of the arena)
+const ALV=[{x:1040,y:150},{x:1110,y:330},{x:1020,y:500},{x:1100,y:650},{x:900,y:640}];
+// airway entrances on the left and top edges
+const SPAWNS=[{x:-20,y:120},{x:-20,y:380},{x:-20,y:620},{x:250,y:-20},{x:560,y:-20},{x:300,y:H+20}];
 
 function newGame(){
-  S={energy:START_ENERGY,lives:START_LIVES,wave:0,towers:[],viruses:[],fx:[],spawnQ:0,spawnT:0,waveOn:false,over:false,won:false,time:0};
-  selected=null;placing=false;ui();
+  S={t:0,over:false,won:false,wave:0,between:1.6,queue:0,spawnT:0,
+     p:{x:300,y:H/2,vx:0,vy:0,face:0,hp:P.hp,slash:0,slashT:0,dash:0,dashT:0,dashDir:0,inv:0,hitList:null},
+     lungs:LUNG_MAX,alv:ALV.map(a=>({...a,inf:0})),
+     v:[],parts:[],splats:[],texts:[],slashes:[],
+     combo:0,comboT:0,best:0,kills:0,score:0,shake:0,stop:0,flash:0,banner:null};
 }
-function waveSpec(w){return{count:6+w*3,hp:ALPHA.hp*(1+.28*(w-1)),gap:Math.max(.45,1.1-w*.07)}}
-function startWave(){
-  if(S.waveOn||S.over||S.wave>=WAVES)return;
-  S.wave++;const sp=waveSpec(S.wave);
-  S.spawnQ=sp.count;S.spawnT=0;S.waveHp=sp.hp;S.gap=sp.gap;S.waveOn=true;
-  tip(`Wave ${S.wave}: Alpha variant incoming.`);ui();
+function waveSize(w){return 8+w*5}
+function nextWave(){
+  S.wave++;S.queue=waveSize(S.wave);S.spawnT=0;
+  S.banner={text:`Wave ${S.wave} · Alpha variant`,t:1.8};
 }
-function canBuild(x,y){
-  if(x<0||y<0||x>=COLS||y>=ROWS)return false;
-  if(pathCells.has(x+','+y))return false;
-  return !S.towers.some(t=>t.x===x&&t.y===y);
+
+// ---------- input ----------
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyJ'||e.code==='Space'){e.preventDefault();slash()}if(e.code==='ShiftLeft'||e.code==='ShiftRight'||e.code==='KeyK')dash()});
+addEventListener('keyup',e=>{keys[e.code]=false});
+function toWorld(cxp,cyp){return{x:(cxp-ox)/scale,y:(cyp-oy)/scale}}
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',e=>{
+  ensureAudio();
+  if(e.pointerType==='touch'){
+    if(e.clientX<innerWidth/2&&touch.moveId===null){touch.moveId=e.pointerId;touch.mx=e.clientX;touch.my=e.clientY;touch.vx=touch.vy=0}
+    else{touch.actId=e.pointerId;touch.ax=e.clientX;touch.ay=e.clientY;touch.at=performance.now()}
+    return;
+  }
+  const w=toWorld(e.clientX,e.clientY);mouse.x=w.x;mouse.y=w.y;mouse.used=true;
+  if(e.button===2)dash();else slash();
+});
+cv.addEventListener('pointermove',e=>{
+  if(e.pointerType==='touch'){
+    if(e.pointerId===touch.moveId){const dx=e.clientX-touch.mx,dy=e.clientY-touch.my,l=Math.hypot(dx,dy),m=Math.min(1,l/60);touch.vx=l?dx/l*m:0;touch.vy=l?dy/l*m:0}
+    return;
+  }
+  const w=toWorld(e.clientX,e.clientY);mouse.x=w.x;mouse.y=w.y;mouse.used=true;
+});
+function endTouch(e){
+  if(e.pointerId===touch.moveId){touch.moveId=null;touch.vx=touch.vy=0}
+  if(e.pointerId===touch.actId){
+    const dx=e.clientX-touch.ax,dy=e.clientY-touch.ay;touch.actId=null;
+    if(Math.hypot(dx,dy)>40){S.p.face=Math.atan2(dy,dx);dash(true)}else slash(true);
+  }
 }
-function build(x,y){
-  if(!canBuild(x,y)||S.energy<MAC.cost)return false;
-  S.energy-=MAC.cost;S.towers.push({x,y,cd:0,target:null,eat:0});ui();return true;
+cv.addEventListener('pointerup',endTouch);cv.addEventListener('pointercancel',endTouch);
+
+// ---------- actions ----------
+function nearestVirus(x,y,max){let b=null,bd=max||1e9;for(const v of S.v){const d=Math.hypot(v.x-x,v.y-y);if(d<bd){bd=d;b=v}}return b}
+function aimFace(auto){
+  const p=S.p;
+  if(!auto&&mouse.used){p.face=Math.atan2(mouse.y-p.y,mouse.x-p.x);return}
+  const n=nearestVirus(p.x,p.y,320);if(n)p.face=Math.atan2(n.y-p.y,n.x-p.x);
 }
-function sell(t){S.energy+=Math.floor(MAC.cost*MAC.sell);S.towers.splice(S.towers.indexOf(t),1);selected=null;ui()}
+function slash(auto){
+  if(!S||S.over)return;const p=S.p;if(p.slash>0||p.dashT>0)return;
+  aimFace(auto);p.slash=P.slashCd;p.slashT=.14;
+  S.slashes.push({x:p.x,y:p.y,a:p.face,t:.14});
+  sfx('swish');
+  let hit=0;
+  for(const v of S.v){
+    const dx=v.x-p.x,dy=v.y-p.y,d=Math.hypot(dx,dy);
+    if(d>P.slashRange+v.r)continue;
+    let da=Math.atan2(dy,dx)-p.face;da=Math.atan2(Math.sin(da),Math.cos(da));
+    if(Math.abs(da)>P.slashArc/2&&d>P.r+v.r)continue;
+    damage(v,P.slashDmg,Math.atan2(dy,dx),280);hit++;
+  }
+  if(hit)S.shake=Math.max(S.shake,4+hit*1.5);
+}
+function dash(auto){
+  if(!S||S.over)return;const p=S.p;if(p.dash>0)return;
+  if(!auto){
+    const mv=moveVec();
+    if(mv.x||mv.y)p.face=Math.atan2(mv.y,mv.x);else aimFace(false);
+  }
+  p.dash=P.dashCd;p.dashT=P.dashTime;p.dashDir=p.face;p.inv=Math.max(p.inv,P.dashTime+.1);p.hitList=new Set();
+  S.slashes.push({x:p.x,y:p.y,a:p.face,t:.18,dash:true});
+  sfx('dash');S.shake=Math.max(S.shake,6);
+}
+function damage(v,dmg,ang,kb){
+  if(v.dead)return;
+  v.hp-=dmg;v.flash=.08;v.vx+=Math.cos(ang)*kb;v.vy+=Math.sin(ang)*kb;
+  if(v.hp<=0)kill(v,ang);else sfx('hit');
+}
+function kill(v,ang){
+  v.dead=true;S.kills++;
+  S.combo++;S.comboT=COMBO_TIME;S.best=Math.max(S.best,S.combo);
+  const mult=1+Math.floor(S.combo/5)*.5;const pts=Math.round(ALPHA.score*mult);S.score+=pts;
+  // splat: burst of droplets, a lasting stain, a hit pause and a shake that grow with the combo
+  const n=14+Math.min(26,S.combo);
+  for(let i=0;i<n;i++){const a=ang+(Math.random()-.5)*2.4,s=120+Math.random()*420;S.parts.push({x:v.x,y:v.y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,r:2+Math.random()*5,t:.35+Math.random()*.4,max:.75,c:Math.random()<.3?'#ffd1d1':'#ff3b3b'})}
+  for(let i=0;i<6;i++){const a=Math.random()*7;S.parts.push({x:v.x,y:v.y,vx:Math.cos(a)*90,vy:Math.sin(a)*90,r:4,t:.5,max:.5,c:'#ff8a8a',spike:true})}
+  S.splats.push({x:v.x+Math.cos(ang)*10,y:v.y+Math.sin(ang)*10,r:v.r*(1.3+Math.random()*.8),a:Math.random()*7,blobs:Array.from({length:5},()=>({a:Math.random()*7,d:.6+Math.random()*.9,r:.25+Math.random()*.35}))});
+  if(S.splats.length>140)S.splats.shift();
+  S.stop=Math.min(.09,.035+S.combo*.002);
+  S.shake=Math.max(S.shake,7+Math.min(14,S.combo*.4));
+  S.texts.push({x:v.x,y:v.y-18,s:'+'+pts,t:.7,big:false});
+  const tag={10:'Ten. Keep going.',25:'Twenty-five. This is for 2020.',50:'Fifty. Unstoppable.',100:'One hundred. Total revenge.'}[S.combo];
+  if(tag){S.banner={text:tag,t:1.6};S.flash=.25;S.shake=Math.max(S.shake,18);sfx('big')}
+  sfx('pop');
+}
 
 // ---------- simulation ----------
+function moveVec(){
+  let x=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+touch.vx;
+  let y=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0)+touch.vy;
+  const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}return{x,y};
+}
 function step(dt){
   if(S.over)return;
-  S.time+=dt;
-  if(S.waveOn&&S.spawnQ>0){
-    S.spawnT-=dt;
-    if(S.spawnT<=0){S.spawnQ--;S.spawnT=S.gap;S.viruses.push({d:0,hp:S.waveHp,max:S.waveHp,spin:Math.random()*6,dead:false})}
+  if(S.stop>0){S.stop-=dt;return}
+  S.t+=dt;const p=S.p;
+  // waves
+  if(S.queue===0&&S.v.length===0){
+    S.between-=dt;
+    if(S.between<=0){if(S.wave>=WAVES){end(true);return}nextWave();S.between=2.2}
   }
-  for(const v of S.viruses){
-    v.d+=ALPHA.speed*dt;v.spin+=dt*1.5;
-    if(v.d>=pathLen){v.dead=true;v.leaked=true;S.lives--;S.fx.push({k:'leak',t:.5});}
+  if(S.queue>0){S.spawnT-=dt;if(S.spawnT<=0){
+    S.queue--;S.spawnT=Math.max(.18,.75-S.wave*.06);
+    const sp=SPAWNS[(Math.random()*SPAWNS.length)|0];
+    const hp=ALPHA.hp*(1+.15*(S.wave-1));
+    S.v.push({x:sp.x+(Math.random()-.5)*40,y:sp.y+(Math.random()-.5)*40,vx:0,vy:0,r:ALPHA.r,hp,max:hp,spin:Math.random()*7,flash:0,dead:false,target:(Math.random()*ALV.length)|0,wob:Math.random()*7});
+  }}
+  // player
+  p.lastHit=(p.lastHit||0)+dt;if(p.lastHit>P.regenDelay)p.hp=Math.min(P.hp,p.hp+P.regen*dt);p.slash=Math.max(0,p.slash-dt);p.slashT=Math.max(0,p.slashT-dt);p.dash=Math.max(0,p.dash-dt);p.inv=Math.max(0,p.inv-dt);
+  if(p.dashT>0){
+    p.dashT-=dt;const s=P.dashDist/P.dashTime;p.x+=Math.cos(p.dashDir)*s*dt;p.y+=Math.sin(p.dashDir)*s*dt;
+    for(const v of S.v){if(!p.hitList.has(v)&&Math.hypot(v.x-p.x,v.y-p.y)<P.r+v.r+14){p.hitList.add(v);damage(v,P.dashDmg,p.dashDir,360)}}
+    if(Math.random()<.8)S.parts.push({x:p.x,y:p.y,vx:0,vy:0,r:P.r*.8,t:.2,max:.2,c:'rgba(150,255,170,.5)'});
+  }else{
+    const mv=moveVec();p.vx+=(mv.x*P.speed-p.vx)*Math.min(1,dt*14);p.vy+=(mv.y*P.speed-p.vy)*Math.min(1,dt*14);
+    p.x+=p.vx*dt;p.y+=p.vy*dt;
+    if(mouse.used&&!touch.moveId)p.face=Math.atan2(mouse.y-p.y,mouse.x-p.x);
+    else if(mv.x||mv.y)p.face=Math.atan2(mv.y,mv.x);
   }
-  for(const t of S.towers){
-    t.cd-=dt;t.eat=Math.max(0,t.eat-dt);
-    const tx=t.x+.5,ty=t.y+.5;
-    let best=null,bd=-1;
-    for(const v of S.viruses){if(v.dead)continue;const p=posAt(v.d);if(Math.hypot(p.x-tx,p.y-ty)<=MAC.range&&v.d>bd){bd=v.d;best=v}}
-    t.target=best;
-    if(best&&t.cd<=0){
-      t.cd=MAC.rate;t.eat=.18;best.hp-=MAC.dmg;
-      if(best.hp<=0){best.dead=true;S.energy+=ALPHA.reward;S.kills=(S.kills||0)+1;const p=posAt(best.d);S.fx.push({k:'pop',x:p.x,y:p.y,t:.35})}
-    }
+  p.x=Math.max(P.r,Math.min(W-P.r,p.x));p.y=Math.max(P.r,Math.min(H-P.r,p.y));
+  // viruses: drift to an alveolus, turn on you when you come close
+  for(const v of S.v){
+    v.spin+=dt*1.4;v.wob+=dt*3;v.flash=Math.max(0,v.flash-dt);
+    let tx,ty,sp;const dp=Math.hypot(p.x-v.x,p.y-v.y);
+    if(dp<ALPHA.aggro){tx=p.x;ty=p.y;sp=ALPHA.chase}else{let a=S.alv[v.target];if(a.inf>=1){v.target=S.alv.findIndex(q=>q.inf<1);if(v.target<0)v.target=0;a=S.alv[v.target]}tx=a.x;ty=a.y;sp=ALPHA.speed}
+    const dx=tx-v.x,dy=ty-v.y,d=Math.hypot(dx,dy)||1;
+    v.vx+=(dx/d*sp+Math.cos(v.wob)*25-v.vx)*Math.min(1,dt*3);v.vy+=(dy/d*sp+Math.sin(v.wob)*25-v.vy)*Math.min(1,dt*3);
+    v.x+=v.vx*dt;v.y+=v.vy*dt;
+    if(dp<P.r+v.r&&p.inv<=0&&p.dashT<=0){p.hp-=ALPHA.touchDmg;p.lastHit=0;p.inv=P.iframes;S.shake=Math.max(S.shake,10);S.flash=.15;sfx('hurt');const a=Math.atan2(v.y-p.y,v.x-p.x);v.vx+=Math.cos(a)*300;v.vy+=Math.sin(a)*300}
+    for(const a of S.alv){if(Math.hypot(a.x-v.x,a.y-v.y)<46+v.r){v.dead=true;v.leaked=true;a.inf=Math.min(1,a.inf+.22);S.lungs-=ALPHA.infect;S.shake=Math.max(S.shake,5);S.texts.push({x:a.x,y:a.y-40,s:'infected',t:.9,bad:true});sfx('hurt');break}}
   }
-  S.viruses=S.viruses.filter(v=>!v.dead);
-  for(const f of S.fx)f.t-=dt;S.fx=S.fx.filter(f=>f.t>0);
-  if(S.lives<=0){S.lives=0;endGame(false);return}
-  if(S.waveOn&&S.spawnQ===0&&S.viruses.length===0){
-    S.waveOn=false;const bonus=20+S.wave*5;S.energy+=bonus;
-    if(S.wave>=WAVES){endGame(true);return}
-    tip(`Wave ${S.wave} cleared. +${bonus} energy. Place more macrophages, then start the next wave.`);
-  }
-  ui();
+  // keep viruses from stacking
+  for(let i=0;i<S.v.length;i++)for(let j=i+1;j<S.v.length;j++){const a=S.v[i],b=S.v[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),m=a.r+b.r;if(d>0&&d<m){const k=(m-d)/d*.5;a.x-=dx*k;a.y-=dy*k;b.x+=dx*k;b.y+=dy*k}}
+  S.v=S.v.filter(v=>!v.dead);
+  // combo timer
+  if(S.combo>0){S.comboT-=dt;if(S.comboT<=0){if(S.combo>=10)S.texts.push({x:p.x,y:p.y-40,s:`combo ${S.combo}`,t:1,bad:false});S.combo=0}}
+  // fx
+  for(const q of S.parts){q.t-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.vx*=.9;q.vy*=.9}S.parts=S.parts.filter(q=>q.t>0);
+  for(const q of S.texts){q.t-=dt;q.y-=40*dt}S.texts=S.texts.filter(q=>q.t>0);
+  for(const q of S.slashes)q.t-=dt;S.slashes=S.slashes.filter(q=>q.t>0);
+  S.shake*=Math.pow(.0009,dt);S.flash=Math.max(0,S.flash-dt);if(S.banner){S.banner.t-=dt;if(S.banner.t<=0)S.banner=null}
+  if(p.hp<=0){p.hp=0;end(false,'cell')}else if(S.lungs<=0){S.lungs=0;end(false,'lungs')}
 }
-function endGame(won){
+function end(won,why){
   S.over=true;S.won=won;
   $('endDate').textContent=won?'Not this time':'March 2020, again';
   $('endTitle').textContent=won?'Revenge served':'Lockdown extended';
-  $('endText').textContent=won?`The Alpha variant never reached the alveoli. ${S.towers.length} macrophages held the airway. This is only the lungs; the next stages are coming.`:`The virus reached the alveoli on wave ${S.wave}. The streets go quiet again. Try more macrophages near the bends, where the virus stays in range longest.`;
-  $('end').hidden=false;
+  $('endText').textContent=won?'Every wave of the Alpha variant is dead and the lungs are still breathing. This is only the first stage.'
+    :why==='cell'?`Your T cell went down on wave ${S.wave}. Dash through the crowds instead of standing in them.`:`The virus took the alveoli on wave ${S.wave}. Cut them off before they reach the right side.`;
+  $('endStats').innerHTML=`<span>Kills</span><b>${S.kills}</b><span>Best combo</span><b>${S.best}</b><span>Score</span><b>${S.score}</b><span>Lung health</span><b>${Math.round(S.lungs)}%</b>`;
+  setTimeout(()=>{$('end').hidden=false},won?600:900);
 }
 
-// ---------- UI ----------
-function ui(){
-  $('energy').textContent=S.energy;$('lives').textContent=S.lives;$('wave').textContent=`${S.wave} / ${WAVES}`;
-  const b=$('buyMac');b.disabled=S.energy<MAC.cost;b.classList.toggle('sel',placing);
-  $('go').disabled=S.waveOn||S.over;$('go').textContent=S.wave===0?'Start wave':'Next wave';
+// ---------- sound (tiny synth, no files) ----------
+function ensureAudio(){if(!audio){try{audio=new (window.AudioContext||window.webkitAudioContext)()}catch(e){audio=false}}if(audio&&audio.state==='suspended')audio.resume()}
+const lastS={};
+function sfx(k){
+  if(!audio)return;const now=audio.currentTime;if(lastS[k]&&now-lastS[k]<.03)return;lastS[k]=now;
+  const o=audio.createOscillator(),g=audio.createGain();o.connect(g);g.connect(audio.destination);
+  const set={swish:['triangle',520,180,.08,.06],dash:['sawtooth',220,90,.14,.07],hit:['square',300,200,.05,.05],pop:['square',180+Math.min(600,S.combo*18),60,.12,.09],hurt:['sawtooth',120,50,.2,.1],big:['triangle',440,880,.3,.1]}[k];
+  o.type=set[0];o.frequency.setValueAtTime(set[1],now);o.frequency.exponentialRampToValueAtTime(set[2],now+set[3]);
+  g.gain.setValueAtTime(set[4],now);g.gain.exponentialRampToValueAtTime(.0001,now+set[3]);o.start(now);o.stop(now+set[3]+.02);
 }
-let tipT=0;
-function tip(s){$('tip').textContent=s;$('tip').style.opacity=1;tipT=5}
-$('buyMac').onclick=()=>{placing=!placing;selected=null;if(placing)tip('Tap an empty tissue square beside the airway to place a macrophage.');ui()};
-$('go').onclick=()=>{placing=false;startWave()};
-$('speed').onclick=()=>{speed=speed===1?2:1;$('speed').textContent=speed+'×'};
-$('play').onclick=()=>{$('start').hidden=true;newGame();tip('Buy a macrophage and place it next to the airway.')};
-$('again').onclick=()=>{$('end').hidden=true;newGame()};
 
-function cellAt(e){const r=cv.getBoundingClientRect();const x=Math.floor((e.clientX-r.left-offX)/tile),y=Math.floor((e.clientY-r.top-offY)/tile);return{x,y}}
-cv.addEventListener('pointermove',e=>{hover=cellAt(e)});
-cv.addEventListener('pointerleave',()=>{hover=null});
-cv.addEventListener('pointerdown',e=>{
-  if(!S||S.over)return;const c=cellAt(e);hover=c;
-  const t=S.towers.find(t=>t.x===c.x&&t.y===c.y);
-  if(placing){if(build(c.x,c.y)){if(S.energy<MAC.cost)placing=false;ui()}else if(!canBuild(c.x,c.y))tip('That square is airway or taken. Pick empty tissue.');else tip('Not enough energy yet. Kill virus to earn more.');return}
-  if(t){if(selected===t){sell(t);tip('Macrophage sold.')}else{selected=t;tip(`Macrophage. Tap again to sell for ${Math.floor(MAC.cost*MAC.sell)} energy.`)}}
-  else selected=null;
-});
-addEventListener('keydown',e=>{if(e.key===' '){e.preventDefault();startWave()}if(e.key==='1')$('buyMac').click();if(e.key==='Escape'){placing=false;selected=null;ui()}});
-
-// ---------- render (plain shapes) ----------
-function resize(){
-  const r=cv.getBoundingClientRect();dpr=Math.min(2,window.devicePixelRatio||1);
-  cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);
-  tile=Math.floor(Math.min(r.width/COLS,r.height/ROWS));offX=Math.floor((r.width-tile*COLS)/2);offY=Math.floor((r.height-tile*ROWS)/2);
-}
+// ---------- render ----------
+function resize(){dpr=Math.min(2,devicePixelRatio||1);cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;scale=Math.min(innerWidth/W,innerHeight/H);ox=(innerWidth-W*scale)/2;oy=(innerHeight-H*scale)/2}
 addEventListener('resize',resize);
-const G=(x)=>x*tile;
+function virus(x,y,r,spin,col){
+  cx.fillStyle=col;
+  for(let i=0;i<9;i++){const a=spin+i*Math.PI*2/9;cx.beginPath();cx.arc(x+Math.cos(a)*r*1.3,y+Math.sin(a)*r*1.3,r*.26,0,7);cx.fill()}
+  cx.beginPath();cx.arc(x,y,r,0,7);cx.fill();
+}
 function draw(){
-  cx.setTransform(dpr,0,0,dpr,0,0);
-  cx.fillStyle='#0d0f12';cx.fillRect(0,0,cv.width,cv.height);
-  cx.save();cx.translate(offX,offY);
-  // lung tissue
-  cx.fillStyle='#3a1d26';cx.fillRect(0,0,G(COLS),G(ROWS));
-  cx.strokeStyle='rgba(255,255,255,.04)';cx.lineWidth=1;
-  for(let x=0;x<=COLS;x++){cx.beginPath();cx.moveTo(G(x),0);cx.lineTo(G(x),G(ROWS));cx.stroke()}
-  for(let y=0;y<=ROWS;y++){cx.beginPath();cx.moveTo(0,G(y));cx.lineTo(G(COLS),G(y));cx.stroke()}
-  // airway
-  cx.lineCap='round';cx.lineJoin='round';
-  const trace=()=>{cx.beginPath();PATH.forEach(([x,y],i)=>{const px=G(x+.5),py=G(y+.5);i?cx.lineTo(px,py):cx.moveTo(px,py)})};
-  trace();cx.strokeStyle='#6b3a46';cx.lineWidth=tile*.9;cx.stroke();
-  trace();cx.strokeStyle='#874b59';cx.lineWidth=tile*.62;cx.stroke();
-  // alveoli at the end
-  const end=PATH[PATH.length-1];
-  cx.fillStyle='#c46b7d';for(let i=0;i<5;i++){cx.beginPath();cx.arc(G(15.2+(i%2)*.5),G(7.2+i*.4),tile*.32,0,7);cx.fill()}
-  cx.fillStyle='rgba(255,255,255,.55)';cx.font=`${Math.max(10,tile*.28)}px system-ui`;cx.textAlign='center';
-  cx.fillText('trachea',G(.9),G(.55));cx.fillText('alveoli',G(15.4),G(9.7));
-  // hover / placement
-  if(hover&&placing){const ok=canBuild(hover.x,hover.y)&&S.energy>=MAC.cost;cx.fillStyle=ok?'rgba(126,231,135,.25)':'rgba(255,77,77,.25)';cx.fillRect(G(hover.x),G(hover.y),tile,tile);
-    if(ok){cx.strokeStyle='rgba(126,231,135,.5)';cx.lineWidth=2;cx.beginPath();cx.arc(G(hover.x+.5),G(hover.y+.5),G(MAC.range),0,7);cx.stroke()}}
-  // towers
-  for(const t of S.towers){
-    const x=G(t.x+.5),y=G(t.y+.5),r=tile*.38*(1+t.eat*.8);
-    if(t===selected){cx.strokeStyle='rgba(255,255,255,.4)';cx.lineWidth=2;cx.beginPath();cx.arc(x,y,G(MAC.range),0,7);cx.stroke()}
-    if(t.target&&t.eat>0){const p=posAt(t.target.d);cx.strokeStyle='rgba(230,240,255,.7)';cx.lineWidth=tile*.14;cx.beginPath();cx.moveTo(x,y);cx.lineTo(G(p.x),G(p.y));cx.stroke()}
-    cx.fillStyle='#dfe8f0';cx.beginPath();cx.arc(x,y,r,0,7);cx.fill();
-    cx.fillStyle='#5b6c8f';cx.beginPath();cx.arc(x+r*.15,y-r*.1,r*.42,0,7);cx.fill();
+  cx.setTransform(dpr,0,0,dpr,0,0);cx.fillStyle='#0b0c0e';cx.fillRect(0,0,innerWidth,innerHeight);
+  const sx=(Math.random()-.5)*S.shake,sy=(Math.random()-.5)*S.shake;
+  cx.save();cx.translate(ox+sx,oy+sy);cx.scale(scale,scale);
+  // lung arena
+  cx.fillStyle='#3a1b25';cx.fillRect(0,0,W,H);
+  cx.strokeStyle='#4a2430';cx.lineWidth=46;cx.lineCap='round';
+  cx.beginPath();cx.moveTo(0,380);cx.lineTo(380,380);cx.moveTo(380,380);cx.lineTo(560,0);cx.moveTo(380,380);cx.lineTo(700,250);cx.lineTo(1040,150);cx.moveTo(700,250);cx.lineTo(1020,500);cx.lineTo(1100,650);cx.moveTo(1020,500);cx.lineTo(1110,330);cx.moveTo(380,380);cx.lineTo(600,560);cx.lineTo(900,640);cx.moveTo(0,120);cx.lineTo(380,380);cx.moveTo(0,620);cx.lineTo(380,380);cx.moveTo(250,0);cx.lineTo(380,380);cx.moveTo(300,H);cx.lineTo(380,380);cx.stroke();
+  // stains from kills
+  for(const s of S.splats){cx.fillStyle='rgba(150,20,30,.55)';cx.beginPath();cx.arc(s.x,s.y,s.r,0,7);cx.fill();for(const b of s.blobs){cx.beginPath();cx.arc(s.x+Math.cos(b.a)*s.r*b.d*1.4,s.y+Math.sin(b.a)*s.r*b.d*1.4,s.r*b.r,0,7);cx.fill()}}
+  // alveoli
+  for(const a of S.alv){
+    cx.fillStyle=`rgb(${200-a.inf*80|0},${110-a.inf*70|0},${130-a.inf*90|0})`;
+    for(let i=0;i<6;i++){const ang=i/6*7;cx.beginPath();cx.arc(a.x+Math.cos(ang)*22,a.y+Math.sin(ang)*22,20,0,7);cx.fill()}
+    cx.beginPath();cx.arc(a.x,a.y,22,0,7);cx.fill();
   }
-  // viruses: plain circle with spike knobs
-  for(const v of S.viruses){
-    const p=posAt(v.d),x=G(p.x),y=G(p.y),r=tile*ALPHA.r;
-    cx.fillStyle='#ff4d4d';
-    for(let i=0;i<8;i++){const a=v.spin+i*Math.PI/4;cx.beginPath();cx.arc(x+Math.cos(a)*r*1.35,y+Math.sin(a)*r*1.35,r*.25,0,7);cx.fill()}
-    cx.beginPath();cx.arc(x,y,r,0,7);cx.fill();
-    cx.fillStyle='rgba(0,0,0,.5)';cx.fillRect(x-r,y-r*1.9,r*2,3);cx.fillStyle='#7ee787';cx.fillRect(x-r,y-r*1.9,r*2*Math.max(0,v.hp/v.max),3);
+  // viruses
+  for(const v of S.v){virus(v.x,v.y,v.r,v.spin,v.flash>0?'#ffffff':'#ff3b3b');if(v.hp<v.max){cx.fillStyle='rgba(0,0,0,.5)';cx.fillRect(v.x-14,v.y-v.r-14,28,4);cx.fillStyle='#ffd166';cx.fillRect(v.x-14,v.y-v.r-14,28*v.hp/v.max,4)}}
+  // slashes
+  for(const s of S.slashes){
+    const k=s.t/(s.dash?.18:.14);
+    if(s.dash){cx.strokeStyle=`rgba(180,255,190,${k})`;cx.lineWidth=30*k;cx.beginPath();cx.moveTo(s.x,s.y);cx.lineTo(s.x+Math.cos(s.a)*P.dashDist,s.y+Math.sin(s.a)*P.dashDist);cx.stroke()}
+    else{cx.strokeStyle=`rgba(230,255,235,${k})`;cx.lineWidth=14*k+2;cx.beginPath();cx.arc(s.x,s.y,P.slashRange*.85,s.a-P.slashArc/2*(1.2-k*.2),s.a+P.slashArc/2*(1.2-k*.2));cx.stroke()}
   }
-  for(const f of S.fx){if(f.k==='pop'){cx.strokeStyle=`rgba(255,200,200,${f.t*2.5})`;cx.lineWidth=2;cx.beginPath();cx.arc(G(f.x),G(f.y),tile*(.6-f.t),0,7);cx.stroke()}}
+  // particles
+  for(const q of S.parts){cx.globalAlpha=Math.max(0,q.t/q.max);cx.fillStyle=q.c;cx.beginPath();cx.arc(q.x,q.y,q.r,0,7);cx.fill()}cx.globalAlpha=1;
+  // player: killer T cell
+  const p=S.p;
+  if(!(p.inv>0&&p.dashT<=0&&((S.t*20)|0)%2)){
+    cx.fillStyle='#b9ffc4';cx.beginPath();cx.arc(p.x,p.y,P.r,0,7);cx.fill();
+    cx.fillStyle='#2f8a3a';cx.beginPath();cx.arc(p.x-Math.cos(p.face)*4,p.y-Math.sin(p.face)*4,P.r*.55,0,7);cx.fill();
+    cx.strokeStyle='#e9fff0';cx.lineWidth=5;cx.beginPath();cx.moveTo(p.x+Math.cos(p.face)*P.r*.7,p.y+Math.sin(p.face)*P.r*.7);cx.lineTo(p.x+Math.cos(p.face)*(P.r+14),p.y+Math.sin(p.face)*(P.r+14));cx.stroke();
+  }
+  // floating text
+  cx.textAlign='center';
+  for(const q of S.texts){cx.globalAlpha=Math.min(1,q.t*2);cx.fillStyle=q.bad?'#ff9b9b':'#ffffff';cx.font=`700 ${q.bad?18:16}px system-ui`;cx.fillText(q.s,q.x,q.y)}cx.globalAlpha=1;
   cx.restore();
-  if(S.fx.some(f=>f.k==='leak')){cx.fillStyle='rgba(255,40,40,.18)';cx.fillRect(0,0,cv.width,cv.height)}
+  if(S.flash>0){cx.fillStyle=`rgba(255,255,255,${S.flash*.6})`;cx.fillRect(0,0,innerWidth,innerHeight)}
+  hud();
+}
+function bar(x,y,w,h,f,col,label){cx.fillStyle='rgba(0,0,0,.45)';cx.fillRect(x,y,w,h);cx.fillStyle=col;cx.fillRect(x,y,w*Math.max(0,f),h);cx.fillStyle='#c9d1d9';cx.font='600 12px system-ui';cx.textAlign='left';cx.fillText(label,x,y-5)}
+function hud(){
+  const m=14;
+  bar(m,m+16,180,8,S.p.hp/P.hp,'#7ee787','T cell');
+  bar(m,m+48,180,8,S.lungs/LUNG_MAX,'#ff8fa3','Lungs');
+  cx.textAlign='right';cx.fillStyle='#c9d1d9';cx.font='600 13px system-ui';cx.fillText(`Wave ${Math.max(1,S.wave)} / ${WAVES}`,innerWidth-m,m+18);
+  cx.fillStyle='#fff';cx.font='700 18px system-ui';cx.fillText(S.score,innerWidth-m,m+40);
+  if(S.combo>=2){
+    const k=S.comboT/COMBO_TIME,sz=Math.min(78,34+S.combo*1.2);
+    cx.textAlign='center';cx.fillStyle=S.combo>=25?'#ffd166':'#ffffff';cx.font=`800 ${sz}px system-ui`;cx.fillText(S.combo+'×',innerWidth/2,m+sz);
+    cx.font='600 12px system-ui';cx.fillStyle='#c9d1d9';cx.fillText('COMBO',innerWidth/2,m+sz+16);
+    cx.fillStyle='rgba(255,255,255,.2)';cx.fillRect(innerWidth/2-50,m+sz+22,100,4);cx.fillStyle='#ffd166';cx.fillRect(innerWidth/2-50,m+sz+22,100*k,4);
+  }
+  if(S.banner){cx.globalAlpha=Math.min(1,S.banner.t*2);cx.textAlign='center';cx.fillStyle='#fff';cx.font='800 26px system-ui';cx.fillText(S.banner.text,innerWidth/2,innerHeight*.62);cx.globalAlpha=1}
+  if(touch.moveId!==null){cx.strokeStyle='rgba(255,255,255,.3)';cx.lineWidth=2;cx.beginPath();cx.arc(touch.mx,touch.my,60,0,7);cx.stroke();cx.fillStyle='rgba(255,255,255,.3)';cx.beginPath();cx.arc(touch.mx+touch.vx*60,touch.my+touch.vy*60,20,0,7);cx.fill()}
 }
 function frame(now){
-  const dt=Math.min(.05,(now-last)/1000||0);last=now;
-  if(S&&$('start').hidden){for(let i=0;i<speed;i++)step(dt)}
-  if(tipT>0){tipT-=dt;if(tipT<=0)$('tip').style.opacity=0}
+  const dt=Math.min(.033,(now-last)/1000||0);last=now;
+  if(S&&$('start').hidden)step(dt);
   if(S)draw();
   requestAnimationFrame(frame);
 }
+$('play').onclick=()=>{ensureAudio();$('start').hidden=true;newGame()};
+$('again').onclick=()=>{$('end').hidden=true;newGame()};
 newGame();resize();requestAnimationFrame(frame);
-// test hook
-window.__fc={get S(){return S},step,build,startWave,canBuild,MAC,ALPHA,WAVES,pathLen,newGame};
+window.__fc={get S(){return S},step,slash,dash,keys,mouse,newGame,WAVES};
 })();
 </script>
 </body>
