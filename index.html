@@ -118,19 +118,19 @@ const ALLIES={
 // power-ups: one chosen after each stage you clear. evolutions: one more after a stage you finish fully vaccinated;
 // they make the T cell itself stronger and pay off most next to the right power-up (PAIRS)
 const POWERS={
-  perforin:  {name:'Perforin',bio:'The protein killer T cells use to punch holes in infected cells.',does:'Your hits poison virions and factories, so they keep taking damage.'},
-  clonal:    {name:'Clonal expansion',bio:'T cells copy themselves when they find their target.',does:'Every 15-kill combo spawns a clone T cell that copies your slashes for 6 seconds.'},
-  interferon:{name:'Interferon',bio:'Infected cells send out an alarm that makes nearby cells resist virus.',does:'Killing a factory makes nearby cells resist latching for 8 seconds.'},
-  fever:     {name:'Fever',bio:'Fever slows the virus and speeds up immune cells, but it is hard on the body.',does:'While 3 or more factories are up, you move faster and virus slower, but the organ loses health.'},
-  memory:    {name:'Memory T cells',bio:'Immune memory answers faster to an infection it has seen before.',does:'Once you have killed 40 of a variant, you hit it 40% harder for the rest of the campaign.'},
+  perforin:  {name:'Perforin',bio:'The protein killer T cells use to punch holes in infected cells.',does:'Your hits poison virus and factories.'},
+  clonal:    {name:'Clonal expansion',bio:'T cells copy themselves when they find their target.',does:'Every 15 combo, a clone fights beside you.'},
+  interferon:{name:'Interferon',bio:'Infected cells send out an alarm that makes nearby cells resist virus.',does:'Killing a factory shields the cells around it.'},
+  fever:     {name:'Fever',bio:'Fever slows the virus and speeds up immune cells, but it is hard on the body.',does:'3+ factories up: you speed up, virus slows, the organ suffers.'},
+  memory:    {name:'Memory T cells',bio:'Immune memory answers faster to an infection it has seen before.',does:'After 40 kills of a variant, hit it harder.'},
 };
 const EVOS={
-  serial:    {name:'Serial killer',bio:'A killer T cell lets go of one infected cell and goes straight for the next.',does:'Every kill jumps to the nearest virion for half damage, and can chain on.'},
-  effector:  {name:'Effector memory',bio:'Experienced T cells react faster.',does:'Your slashes come 25% faster.'},
-  ifng:      {name:'IFN-γ',bio:'Killer T cells release interferon-gamma, which powers up other immune cells.',does:'Backup lasts 50% longer and every backup cell is stronger.'},
-  resident:  {name:'Tissue-resident memory',bio:'Some T cells settle in an organ and guard it.',does:'Killing a factory leaves a resident T cell that knocks virions off that cell.'},
-  migration: {name:'Migration',bio:'T cells crawl and squeeze through tissue fast.',does:'Two dash charges, and each dash goes 30% further.'},
-  exhaustion:{name:'Exhaustion resistance',bio:'T cells wear out in long fights, and some resist that.',does:'While your combo is 10 or more, you take half damage.'},
+  serial:    {name:'Serial killer',bio:'A killer T cell lets go of one infected cell and goes straight for the next.',does:'Kills jump to the next virion.'},
+  effector:  {name:'Effector memory',bio:'Experienced T cells react faster.',does:'Slash 25% faster.'},
+  ifng:      {name:'IFN-γ',bio:'Killer T cells release interferon-gamma, which powers up other immune cells.',does:'Stronger backup that lasts longer.'},
+  resident:  {name:'Tissue-resident memory',bio:'Some T cells settle in an organ and guard it.',does:'Cells you free stay guarded.'},
+  migration: {name:'Migration',bio:'T cells crawl and squeeze through tissue fast.',does:'Two dashes, and they go further.'},
+  exhaustion:{name:'Exhaustion resistance',bio:'T cells wear out in long fights, and some resist that.',does:'Half damage at combo 10+.'},
 };
 const PAIRS=[['perforin','serial'],['perforin','effector'],['perforin','migration'],['clonal','serial'],['clonal','effector'],['clonal','exhaustion'],
   ['interferon','resident'],['fever','migration'],['backup','ifng'],['serial','exhaustion']];
