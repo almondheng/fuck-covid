@@ -121,15 +121,15 @@ const POWERS={
   perforin:  {name:'Perforin',bio:'The protein killer T cells use to punch holes in infected cells.',does:'Your hits poison virus and factories.'},
   clonal:    {name:'Clonal expansion',bio:'T cells copy themselves when they find their target.',does:'Every 15 combo, a clone fights beside you.'},
   interferon:{name:'Interferon',bio:'Infected cells send out an alarm that makes nearby cells resist virus.',does:'Killing a factory shields the cells around it.'},
-  fever:     {name:'Fever',bio:'Fever slows the virus and speeds up immune cells, but it is hard on the body.',does:'3+ factories up: you speed up, virus slows, the organ suffers.'},
+  fever:     {name:'Fever',bio:'Fever slows the virus and speeds up immune cells, but it is hard on the body.',does:'With 3 or more factories up, you move faster and virus moves slower, but the organ takes damage.'},
   memory:    {name:'Memory T cells',bio:'Immune memory answers faster to an infection it has seen before.',does:'After 40 kills of a variant, hit it harder.'},
 };
 const EVOS={
   serial:    {name:'Serial killer',bio:'A killer T cell lets go of one infected cell and goes straight for the next.',does:'Kills jump to the next virion.'},
   effector:  {name:'Effector memory',bio:'Experienced T cells react faster.',does:'Slash 25% faster.'},
-  ifng:      {name:'IFN-γ',bio:'Killer T cells release interferon-gamma, which powers up other immune cells.',does:'Stronger backup that lasts longer.'},
+  ifng:      {name:'IFN-γ',bio:'Killer T cells release interferon-gamma, which powers up other immune cells.',does:'Your backup cells hit harder and stay longer.'},
   resident:  {name:'Tissue-resident memory',bio:'Some T cells settle in an organ and guard it.',does:'Cells you free stay guarded.'},
-  migration: {name:'Migration',bio:'T cells crawl and squeeze through tissue fast.',does:'Two dashes, and they go further.'},
+  migration: {name:'Migration',bio:'T cells crawl and squeeze through tissue fast.',does:'Dash twice in a row, and each dash goes further.'},
   exhaustion:{name:'Exhaustion resistance',bio:'T cells wear out in long fights, and some resist that.',does:'Half damage at combo 10+.'},
 };
 const PAIRS=[['perforin','serial'],['perforin','effector'],['perforin','migration'],['clonal','serial'],['clonal','effector'],['clonal','exhaustion'],
