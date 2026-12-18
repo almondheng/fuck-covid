@@ -96,6 +96,9 @@ const ALLIES={
 // vaccine: an mRNA bubble drifts in with a puff. Don't hit it: let it reach a cell, which then shows spike proteins
 // but makes no virus. Kill that spike cell for its spike fragments; collect enough and you're vaccinated for the stage.
 // spikeDrop/need sets how many spike cells it takes (1 for now; retune once more power-ups exist)
+// boosters: a new variant partly escapes the vaccine, so its strength drops when that variant first shows up,
+// and the stage's bubbles become booster bubbles that bring it back to full (as with real Delta and Omicron)
+const ESCAPE={alpha:1,delta:.6,omicron:.3};
 const VACCINE={need:5,spikeDrop:5,dmgK:1.5,chargeK:1.5,life:14,firstWave:2,r:21,seek:95,latch:1.6,spikeHp:70,score:30};
 
 // ================= rhythms: what drives each organ's current =================
@@ -200,7 +203,7 @@ const ENDING={date:'May 2023',ticker:'Global health emergency declared over · M
 // ================= state & helpers =================
 const $=id=>document.getElementById(id);
 const cv=$('c'),cx=cv.getContext('2d');
-let S=null,RUN={score:0,kills:0,best:0},scale=1,ox=0,oy=0,dpr=1,last=0;
+let S=null,RUN=newRun(),scale=1,ox=0,oy=0,dpr=1,last=0;
 const keys={};const mouse={x:W/2,y:H/2,used:false};
 const touch={moveId:null,mx:0,my:0,vx:0,vy:0,actId:null,ax:0,ay:0,at:0,btn:null,slashHeld:false,seen:matchMedia('(pointer:coarse)').matches};
 let audio=null;
@@ -208,18 +211,25 @@ const STAGE=()=>STAGES[S.stage],AREA=()=>STAGE().areas[S.area],RH=()=>RHYTHMS[ST
 const WAVES=()=>STAGE().areas.length*WAVES_PER_AREA;
 const tier=()=>Math.max(0,Math.floor((S.wave-1)/2));       // virus gets tougher once every 2 waves
 const rv=()=>RH().val(S.t);
-const dmgK=()=>S.vacc?VACCINE.dmgK:1;
+const dmgK=()=>1+(VACCINE.dmgK-1)*S.vax;
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const store={get(){try{return +localStorage.getItem('fuckcovid.stage')||0}catch(e){return 0}},set(v){try{localStorage.setItem('fuckcovid.stage',String(v))}catch(e){}}};
 
+// the campaign: what carries from stage to stage (score, backup charge, vaccine); T cell health refills each stage
+function newRun(){return{score:0,kills:0,best:0,charge:0,vax:0,seen:[]}}
+const runStore={get(){try{const r=JSON.parse(localStorage.getItem('fuckcovid.run'));return r&&typeof r.score==='number'?{...newRun(),...r}:newRun()}catch(e){return newRun()}},
+  set(r){try{localStorage.setItem('fuckcovid.run',JSON.stringify(r))}catch(e){}}};
+const fresh=k=>!RUN.seen.includes(k);
 function startStage(i){
   S={stage:i,t:0,over:false,won:false,playing:true,wave:0,between:1.6,queue:0,puffK:null,puffNow:false,lastPuff:-9,
      area:0,exitOpen:false,trans:0,transDone:false,
      p:{x:0,y:0,vx:0,vy:0,face:0,hp:P.hp,slash:0,slashT:0,dash:0,dashT:0,dashDir:0,inv:0,hitList:null,lastHit:9},
      organ:ORGAN_MAX,alv:[],graph:null,
      v:[],bub:[],bubWave:0,parts:[],splats:[],texts:[],slashes:[],streaks:[],allies:[],shots:[],nets:[],drops:[],
-     charge:0,frags:0,vacc:false,
+     charge:RUN.charge,frags:0,vax:RUN.vax,
      combo:0,comboT:0,best:0,kills:0,score:0,shake:0,stop:0,flash:0,banner:null};
+  for(const k of STAGES[i].variants)if(fresh(k))S.vax*=ESCAPE[k];
+  S.vax0=S.vax;
   enterArea(0);
   S.banner={text:`${STAGE().name} · ${AREA().name}`,t:1.6};
 }
@@ -297,10 +307,10 @@ function puff(){
     S.v.push(v);
   }
   // from wave 2, the first puff of each wave brings a vaccine bubble, until you're vaccinated or one is already on its way
-  if(!S.vacc&&S.wave>=VACCINE.firstWave&&S.bubWave!==S.wave&&!S.bub.length&&!S.alv.some(a=>a.state==='spike')){
+  if(S.vax<1&&S.wave>=VACCINE.firstWave&&S.bubWave!==S.wave&&!S.bub.length&&!S.alv.some(a=>a.state==='spike')){
     S.bubWave=S.wave;const g=spreadCells(1)[0];
     const b={x:m.x,y:m.y,vx:m.ux*60,vy:m.uy*60,goal:g||null,route:g?routeTo(g):null,wp:0,latch:null,latchT:0,latchA:0,wob:Math.random()*7,born:1,dead:false};
-    S.bub.push(b);S.texts.push({x:m.x,y:m.y+30,s:"vaccine bubble · don't hit it",t:2.2,good:true});
+    S.bub.push(b);S.texts.push({x:m.x,y:m.y+30,s:`${S.vax>0?'booster':'vaccine'} bubble · don't hit it`,t:2.2,good:true});
   }
   for(let i=0;i<26;i++){const a=ang+(Math.random()-.5)*1.4,sp=rnd(60,220);S.parts.push({x:m.x,y:m.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:rnd(6,16),t:rnd(.6,1),max:1,c:'rgba(255,215,225,.3)'})}
   sfx('whoosh');
@@ -405,8 +415,8 @@ function dash(auto){
   S.slashes.push({x:p.x,y:p.y,a:p.face,t:.18,dash:true});
   sfx('dash');S.shake=Math.max(S.shake,6);
 }
-function addCharge(n){if(S.charge<BACKUP.need){S.charge=Math.min(BACKUP.need,S.charge+n*(S.vacc?VACCINE.chargeK:1));if(S.charge>=BACKUP.need){S.texts.push({x:S.p.x,y:S.p.y-50,s:'Backup ready',t:1.2});sfx('ready')}}}
-function dropFrag(x,y,n){if(S.vacc)return;for(let i=0;i<n;i++){const a=Math.random()*7;S.drops.push({x,y,vx:Math.cos(a)*120,vy:Math.sin(a)*120,t:VACCINE.life,spin:Math.random()*7})}}
+function addCharge(n){if(S.charge<BACKUP.need){S.charge=Math.min(BACKUP.need,S.charge+n*(1+(VACCINE.chargeK-1)*S.vax));if(S.charge>=BACKUP.need){S.texts.push({x:S.p.x,y:S.p.y-50,s:'Backup ready',t:1.2});sfx('ready')}}}
+function dropFrag(x,y,n){if(S.vax>=1)return;for(let i=0;i<n;i++){const a=Math.random()*7;S.drops.push({x,y,vx:Math.cos(a)*120,vy:Math.sin(a)*120,t:VACCINE.life,spin:Math.random()*7})}}
 function popBubble(b){
   // hit it and the vaccine is wasted: another comes with a later wave
   if(b.dead)return;b.dead=true;
@@ -482,7 +492,7 @@ function allyKill(v){
 function unlockedAllies(){return STAGES.slice(0,S.stage+1).map(s=>s.ally)}
 function callBackup(){
   if(!S||!S.playing||S.charge<BACKUP.need||S.trans>0)return;
-  S.charge=0;const life=BACKUP.time*(S.vacc?1.3:1),list=unlockedAllies();
+  S.charge=0;const life=BACKUP.time*(1+.3*S.vax),list=unlockedAllies();
   // they come crashing in from the edges: a hero moment
   const entry=(i)=>{const side=(i+Math.floor(Math.random()*3))%3,x=side===0?-60:side===1?W+60:rnd(200,W-200),y=side===2?-60:rnd(150,H-150);return{x,y}};
   let i=0;
@@ -512,7 +522,7 @@ function stepAllies(dt){
       if(!a.goal||a.goal.dead)a.goal=nearestFree(a.x+rnd(-200,200),a.y+rnd(-200,200));
       if(a.goal){tx=a.goal.x;ty=a.goal.y}sp=380;a.fuse-=dt;
       if(a.fuse<=0||(a.goal&&Math.hypot(a.goal.x-a.x,a.goal.y-a.y)<26)){
-        const kr=70*(S.vacc?1.2:1),tr=150*(S.vacc?1.2:1);
+        const kr=70*(1+.2*S.vax),tr=150*(1+.2*S.vax);
         for(const v of S.v){const d=Math.hypot(v.x-a.x,v.y-a.y);if(d<kr)allyKill(v);else if(d<tr){v.trap=3;v.latch=null}}
         S.nets.push({x:a.x,y:a.y,r:tr,t:3,seed:Math.random()*7});a.life=0;S.shake=Math.max(S.shake,8);sfx('net');
       }
@@ -665,8 +675,8 @@ function step(dt){
   // spike fragments: drift, get pulled in when you're close, collect five to be vaccinated
   for(const d of S.drops){d.t-=dt;d.spin+=dt*2;const dx=p.x-d.x,dy=p.y-d.y,dd=Math.hypot(dx,dy)||1;
     if(dd<110){d.vx+=dx/dd*900*dt;d.vy+=dy/dd*900*dt}d.vx*=.92;d.vy*=.92;d.x+=d.vx*dt;d.y+=d.vy*dt;
-    if(dd<P.r+16&&!S.vacc){d.t=0;S.frags++;sfx('frag');S.texts.push({x:p.x,y:p.y-40,s:`spike fragment ${S.frags}/${VACCINE.need}`,t:.9});
-      if(S.frags>=VACCINE.need){S.vacc=true;S.banner={text:'Vaccinated · your cells know COVID now and hit harder',t:2.4};S.flash=.45;S.shake=Math.max(S.shake,16);sfx('call')}}}
+    if(dd<P.r+16&&S.vax<1){d.t=0;S.frags++;sfx('frag');S.texts.push({x:p.x,y:p.y-40,s:`spike fragment ${S.frags}/${VACCINE.need}`,t:.9});
+      if(S.frags>=VACCINE.need){const boost=S.vax>0;S.vax=1;S.frags=0;S.banner={text:boost?`Boosted · your cells know ${STAGE().variants.map(k=>VARS[k].name).join(' and ')} now`:'Vaccinated · your cells know COVID now and hit harder',t:2.4};S.flash=.45;S.shake=Math.max(S.shake,16);sfx('call')}}}
   S.drops=S.drops.filter(d=>d.t>0);
   // streaks that show the current, and the rush at the mouth while the flow pushes in
   if(r>0&&Math.random()<dt*30){const m=mouth(),o=(Math.random()-.5)*m.w*.8;S.streaks.push({x:m.x-m.uy*o,y:m.y+m.ux*o,t:.7,gust:1})}
@@ -697,25 +707,28 @@ function showCard(i){
   $('cDate').textContent=st.date;$('cTitle').textContent=`Stage ${i+1} · ${st.name}`;
   $('cTicker').textContent=st.ticker+' '+st.ticker;$('cText').textContent=st.text;
   const al=ALLIES[st.ally];
-  $('cNew').textContent=`New backup: ${al.name}, ${al.job}. Variant: ${vs}.`;
+  const esc=RUN.vax>0?st.variants.filter(fresh):[];
+  $('cNew').textContent=`New backup: ${al.name}, ${al.job}. Variant: ${vs}.`+(esc.length?` ${esc.map(k=>VARS[k].name).join(' and ')} partly dodges your vaccine: find a booster bubble.`:'');
   show('cardScr');$('cGo').onclick=()=>{ensureAudio();show(null);startStage(i)};
   $('cGo').focus();
 }
 function stageEnd(won,why){
   if(!S.playing)return;S.playing=false;S.over=true;S.won=won;touch.slashHeld=false;
   const st=STAGE(),i=S.stage,area=AREA().name.toLowerCase();
-  RUN.best=Math.max(RUN.best,S.best);
+  if(won)RUN.best=Math.max(RUN.best,S.best);
   $('endStats').innerHTML=`<span>Kills</span><b>${S.kills}</b><span>Best combo</span><b>${S.best}</b><span>Score</span><b>${S.score}</b><span>${st.organ} health</span><b>${Math.round(Math.max(0,S.organ))}%</b>`;
   if(won){
-    RUN.score+=S.score;RUN.kills+=S.kills;
-    const last=i===STAGES.length-1;store.set(last?0:Math.max(store.get(),i+1));
+    RUN.score+=S.score;RUN.kills+=S.kills;RUN.charge=S.charge;RUN.vax=S.vax;
+    for(const k of st.variants)if(fresh(k))RUN.seen.push(k);
+    const last=i===STAGES.length-1;store.set(last?0:i+1);runStore.set(last?newRun():RUN);
     if(last){
       $('endDate').textContent=ENDING.date;$('endTitle').textContent=ENDING.title;$('endText').textContent=ENDING.text;
-      $('endStats').innerHTML+=`<span>Run score</span><b>${RUN.score}</b><span>Run kills</span><b>${RUN.kills}</b>`;
-      $('endGo').textContent='Play again';$('endGo').onclick=()=>{RUN={score:0,kills:0,best:0};showCard(0)};
+      $('endStats').innerHTML+=`<span>Campaign score</span><b>${RUN.score}</b><span>Campaign kills</span><b>${RUN.kills}</b><span>Campaign best combo</span><b>${RUN.best}</b>`;
+      $('endGo').textContent='Play again';$('endGo').onclick=()=>{RUN=newRun();showCard(0)};
     }else{
       $('endDate').textContent='Not this time';$('endTitle').textContent=`${st.name} cleared`;
       $('endText').textContent=`Every wave in the ${st.name.toLowerCase()} is dead and the ${st.organ.toLowerCase()} ${st.organ.endsWith('s')?'are':'is'} still working. COVID isn't done. Neither are you.`;
+      $('endStats').innerHTML+=`<span>Campaign score</span><b>${RUN.score}</b>`;
       $('endGo').textContent=`Next: ${STAGES[i+1].name}`;$('endGo').onclick=()=>showCard(i+1);
     }
   }else{
@@ -726,8 +739,8 @@ function stageEnd(won,why){
   }
   setTimeout(()=>{show('end');$('endGo').focus()},won?600:900);
 }
-$('play').onclick=()=>{ensureAudio();RUN={score:0,kills:0,best:0};showCard(0)};
-$('cont').onclick=()=>{ensureAudio();RUN={score:0,kills:0,best:0};showCard(store.get())};
+$('play').onclick=()=>{ensureAudio();RUN=newRun();runStore.set(RUN);store.set(0);refreshStart();showCard(0)};
+$('cont').onclick=()=>{ensureAudio();RUN=runStore.get();showCard(store.get())};
 $('endBack').onclick=()=>{S=null;refreshStart();show('start')};
 
 // ================= sound (tiny synth, no files) =================
@@ -822,7 +835,7 @@ function draw(){
   for(const v of S.v){
     const V=VARS[v.k];
     if(v.latch){const k=v.latchT/V.latch;cx.strokeStyle=k<.35?'#ffd166':'#ffffff';cx.lineWidth=3;cx.beginPath();cx.arc(v.x,v.y,v.r+9,-Math.PI/2,-Math.PI/2+Math.PI*2*k);cx.stroke()}
-    if(S.vacc){cx.strokeStyle='rgba(155,231,255,.55)';cx.lineWidth=2;cx.beginPath();cx.arc(v.x,v.y,v.r*1.6+3,0,7);cx.stroke()}
+    if(S.vax>0){cx.strokeStyle=`rgba(155,231,255,${.55*S.vax})`;cx.lineWidth=2;cx.beginPath();cx.arc(v.x,v.y,v.r*1.6+3,0,7);cx.stroke()}
     virus(v.x,v.y,v.r,v.spin,v.flash>0?'#ffffff':V.col);
     if(v.tagged){cx.strokeStyle='#fff3b0';cx.lineWidth=2;for(let i=0;i<3;i++){const a=v.spin*.5+i*2.09,bx=v.x+Math.cos(a)*v.r*.6,by=v.y+Math.sin(a)*v.r*.6;cx.beginPath();cx.moveTo(bx,by);cx.lineTo(bx+Math.cos(a)*7,by+Math.sin(a)*7);cx.moveTo(bx+Math.cos(a)*7,by+Math.sin(a)*7);cx.lineTo(bx+Math.cos(a+.6)*12,by+Math.sin(a+.6)*12);cx.moveTo(bx+Math.cos(a)*7,by+Math.sin(a)*7);cx.lineTo(bx+Math.cos(a-.6)*12,by+Math.sin(a-.6)*12);cx.stroke()}}
     if(v.trap>0){cx.strokeStyle='rgba(220,240,255,.7)';cx.lineWidth=1.5;cx.beginPath();cx.arc(v.x,v.y,v.r+5,0,7);cx.stroke()}
@@ -852,7 +865,7 @@ function draw(){
   }
   // slashes
   for(const s of S.slashes){
-    const k=s.t/(s.dash?.18:.14),c=S.vacc?'155,231,255':'230,255,235';
+    const k=s.t/(s.dash?.18:.14),c=S.vax>=1?'155,231,255':'230,255,235';
     if(s.dash){cx.strokeStyle=`rgba(180,255,190,${k})`;cx.lineWidth=30*k;cx.beginPath();cx.moveTo(s.x,s.y);cx.lineTo(s.x+Math.cos(s.a)*P.dashDist,s.y+Math.sin(s.a)*P.dashDist);cx.stroke()}
     else{cx.strokeStyle=`rgba(${c},${k})`;cx.lineWidth=14*k+2;cx.beginPath();cx.arc(s.x,s.y,P.slashRange*.85,s.a-P.slashArc/2*(1.2-k*.2),s.a+P.slashArc/2*(1.2-k*.2));cx.stroke()}
   }
@@ -861,7 +874,7 @@ function draw(){
   // player: killer T cell (glows blue once vaccinated)
   const p=S.p;
   if(!(p.inv>0&&p.dashT<=0&&((S.t*20)|0)%2)){
-    if(S.vacc){cx.fillStyle='rgba(155,231,255,.25)';cx.beginPath();cx.arc(p.x,p.y,P.r+8,0,7);cx.fill()}
+    if(S.vax>0){cx.fillStyle=`rgba(155,231,255,${.25*S.vax})`;cx.beginPath();cx.arc(p.x,p.y,P.r+8,0,7);cx.fill()}
     cx.fillStyle='#b9ffc4';cx.beginPath();cx.arc(p.x,p.y,P.r,0,7);cx.fill();
     cx.fillStyle='#2f8a3a';cx.beginPath();cx.arc(p.x-Math.cos(p.face)*4,p.y-Math.sin(p.face)*4,P.r*.55,0,7);cx.fill();
     cx.strokeStyle='#e9fff0';cx.lineWidth=5;cx.beginPath();cx.moveTo(p.x+Math.cos(p.face)*P.r*.7,p.y+Math.sin(p.face)*P.r*.7);cx.lineTo(p.x+Math.cos(p.face)*(P.r+14),p.y+Math.sin(p.face)*(P.r+14));cx.stroke();
@@ -887,11 +900,12 @@ function hud(){
   bar(m,m+48,180,8,S.organ/ORGAN_MAX,'#ff8fa3',st.organ);
   bar(m,m+80,180,8,S.charge/BACKUP.need,ready?'#bfe8ff':'#6b8ea3',ready?(touch.seen?'Backup ready · tap BACKUP':'Backup ready · press E'):'Backup');
   cx.textAlign='left';cx.font='600 12px system-ui';
-  cx.fillStyle=S.vacc?'#9be7ff':'#c9d1d9';cx.fillText(S.vacc?'Vaccinated · hitting harder':S.bub.length?"Vaccine bubble coming · don't hit it, let it reach a cell":S.alv.some(a=>a.state==='spike')?'Spike cell · kill it for the vaccine':`Vaccine · spike fragments ${S.frags}/${VACCINE.need}`,m,m+108);
+  const bw=S.vax>0?'booster':'vaccine';
+  cx.fillStyle=S.vax>0?'#9be7ff':'#c9d1d9';cx.fillText(S.vax>=1?'Vaccinated · hitting harder':S.bub.length?`${bw[0].toUpperCase()+bw.slice(1)} bubble coming · don't hit it, let it reach a cell`:S.alv.some(a=>a.state==='spike')?`Spike cell · kill it for the ${bw}`:S.vax>0?`Vaccine ${Math.round(S.vax*100)}% vs ${STAGE().variants.map(k=>VARS[k].name).join(' + ')} · booster coming`:`Vaccine · spike fragments ${S.frags}/${VACCINE.need}`,m,m+108);
   cx.fillStyle='#c9d1d9';cx.fillText(A.flow>30?R.label(r):R.still,m,m+126);
   if(nf){cx.fillStyle='#c9f27a';cx.fillText(`${nf} infected cell${nf>1?'s':''} pumping out virus`,m,m+144)}
   cx.textAlign='right';cx.fillStyle='#c9d1d9';cx.font='600 13px system-ui';cx.fillText(`${st.name} · ${A.name} ${S.area+1}/${st.areas.length} · Wave ${Math.max(1,S.wave)}/${WAVES()}`,innerWidth-m,m+18);
-  cx.fillStyle='#fff';cx.font='700 18px system-ui';cx.fillText(S.score,innerWidth-m,m+40);
+  cx.fillStyle='#fff';cx.font='700 18px system-ui';cx.fillText(RUN.score+S.score,innerWidth-m,m+40);
   if(S.combo>=2){
     const k=S.comboT/COMBO_TIME,sz=Math.min(78,34+S.combo*1.2);
     cx.textAlign='center';cx.fillStyle=S.combo>=25?'#ffd166':'#ffffff';cx.font=`800 ${sz}px system-ui`;cx.fillText(S.combo+'×',innerWidth/2,m+sz);
@@ -926,7 +940,7 @@ function frame(now){
 }
 refreshStart();resize();requestAnimationFrame(frame);
 // test hook: lets automated playtests drive the game
-window.__fc={get S(){return S},step,popBubble,hitSpike,enterArea,slash,dash,callBackup,startStage,keys,mouse,touch,STAGES,VARS,flowAt,mouth,rv};
+window.__fc={get S(){return S},get RUN(){return RUN},set RUN(r){RUN=r},stageEnd,showCard,step,popBubble,hitSpike,enterArea,slash,dash,callBackup,startStage,keys,mouse,touch,STAGES,VARS,flowAt,mouth,rv};
 })();
 </script>
 </body>
