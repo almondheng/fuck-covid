@@ -15,7 +15,26 @@ Each area has 2 waves. When an area is clear, a passage opens and you walk into 
 
 **Vaccine.** From wave 2, a vaccine bubble (an mRNA bubble) drifts in with a puff. Don't hit it: if it reaches a cell, that cell shows spike proteins but makes no virus. Kill that spike cell and grab its spike fragments to be vaccinated for the rest of the stage: you hit harder, backup charges faster and lasts longer, and virions are outlined. Hit the bubble and it's wasted, and another comes with a later wave.
 
-It plays as one campaign: your score, backup charge and vaccine carry from stage to stage (T cell health refills). A new variant partly dodges the vaccine (Delta a bit, Omicron a lot), so its strength drops and that stage's bubbles become booster bubbles that bring it back to full. Progress is saved, so you can continue from the last stage you reached; failing a stage retries it from how you started it. The final boss is still to be designed.
+**Power-ups and evolutions.** After each stage you clear (except the last), choose 1 of 3 power-ups. Finish a stage fully vaccinated and you also choose 1 of 3 evolutions, which make your T cell itself stronger. Each lasts for the rest of the campaign. If an option pairs well with something you already have, it says so.
+
+| Power-up | What it does |
+|---|---|
+| Perforin | Your hits poison virions and factories (up to 3 stacks, 4 s, 8 damage a second each). |
+| Clonal expansion | Every 15-kill combo spawns a clone T cell that copies your slashes for 6 s. |
+| Interferon | Killing a factory makes cells nearby resist latching (2.5x longer) for 8 s. |
+| Fever | While 3 or more factories are up, you move 30% faster and virus 30% slower, but the organ loses 1.2 health a second. |
+| Memory T cells | Once you've killed 40 of a variant, you hit it 40% harder for the rest of the campaign. |
+
+| Evolution | What it does | Best with |
+|---|---|---|
+| Serial killer | Every kill jumps to the nearest virion for half damage, and can chain on. | Perforin, Clonal expansion, Exhaustion resistance |
+| Effector memory | Slashes come 25% faster. | Perforin, Clonal expansion |
+| IFN-γ | Backup lasts 50% longer and every backup cell is stronger. | Backup cells |
+| Tissue-resident memory | A factory you kill leaves a resident T cell that knocks virions off that cell. | Interferon |
+| Migration | Two dash charges, and each dash goes 30% further. | Perforin, Fever |
+| Exhaustion resistance | Half damage while your combo is 10 or more. | Clonal expansion, Serial killer |
+
+It plays as one campaign: your score, backup charge, vaccine, power-ups and evolutions carry from stage to stage (T cell health refills). A new variant partly dodges the vaccine (Delta a bit, Omicron a lot), so its strength drops and that stage's bubbles become booster bubbles that bring it back to full. Progress is saved, so you can continue from the last stage you reached; failing a stage retries it from how you started it. The final boss is still to be designed.
 
 Controls: WASD to move, mouse to aim, click or J to slash, right click or Shift to dash strike, E (or Q, L, middle click) to call backup. On touch: drag on the left to move, and use the slash, dash and backup buttons on the right (hold slash to keep slashing).
 
