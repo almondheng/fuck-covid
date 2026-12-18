@@ -147,6 +147,22 @@ const hurtK=()=>has('exhaustion')&&S.combo>=PW.exhaustAt?PW.exhaustK:1;
 const ESCAPE={alpha:1,delta:.6,omicron:.3};
 const VACCINE={need:5,spikeDrop:5,dmgK:1.5,chargeK:1.5,life:14,firstWave:2,r:21,seek:95,latch:1.6,spikeHp:70,score:30};
 
+// ================= the final boss: Long COVID =================
+// One leading idea about Long COVID is that bits of virus hang on in hidden reservoirs and keep the body inflamed.
+// Phase 1: it hides in reservoir cells (tough factories that leak virus). Kill them all and it comes out.
+// Phase 2: it drifts in the open in brain fog: tendril lashes (dash through), seeds fired at neurons (cut them off).
+// Phase 3, below a third of its health: faster, and an exhaustion aura slows your T cell near it unless your combo is 5+.
+// Arrays are indexed by phase (1..3). Virions and factories keep coming the whole fight, so in the boss arena
+// infections and bursts cost the brain half as much (organK) as they would elsewhere.
+const BOSS={hp:11000,r:62,speed:[0,0,45,95],touchDmg:4,touchPush:520,score:1500,emerge:1.2,
+  resN:3,resHp:480,resCycle:5,resSwarm:2,resBurstK:.15,
+  waveGap:[0,8,9,10],waveN:[0,6,5,4],maxV:28,
+  lashGap:[0,0,6,4],lashTele:1,lashLive:.22,lashW:26,lashLen:1100,lashDmg:14,
+  seedGap:[0,0,7,5],seedN:[0,0,2,3],seedHp:45,seedR:17,seedSpeed:120,seedLatch:3,
+  fogGap:[0,0,8,11],fogN:3,fogLife:9,
+  auraR:380,auraCombo:5,auraSlow:.62,auraSlowRes:.82,hitCharge:.5};
+const BOSSVARS=['alpha','delta','omicron'];
+
 // ================= rhythms: what drives each organ's current =================
 // val(t) > 0 pushes deeper, < 0 pushes back. A puff of virus comes in every `gap` seconds, starting at `at`.
 // gust: how hard the flow rushes in at the mouth while val > 0.
@@ -159,6 +175,8 @@ const RHYTHMS={
     label:v=>v>0?'Squeeze · the gut pushes everything along':'Relax · everything sloshes back',still:'Calm'},
   kidney:{val:t=>{const ph=(((t%.9)+.9)%.9)/.9;return .55+(ph<.3?Math.sin(ph/.3*Math.PI)*.45:0)},gap:4,at:0,gust:260,gustR:180,
     label:()=>'Steady flow · blood being filtered',still:'Slow filtrate'},
+  csf:{val:t=>.45+.3*Math.sin(t*Math.PI*2/7),gap:5,at:0,gust:220,gustR:180,
+    label:()=>'Brain fluid · a slow pulse',still:'Still brain fluid'},
 };
 
 // ================= stages =================
@@ -242,9 +260,23 @@ const STAGES=[
      targets:[{x:300,y:520},{x:510,y:330},{x:740,y:430},{x:960,y:420},{x:540,y:640},{x:1000,y:120}],
      start:{x:200,y:140},exit:null},
    ]},
+  {id:'brain',name:'Brain',organ:'Brain',rhythm:'csf',diff:1,variants:['alpha','delta','omicron'],ally:null,boss:true,
+   pal:{bg:'#1c1a2a',tube:'#2b2740',cell:'#b9a9d8',deep:'#a493c9',decoC:'rgba(205,195,255,.06)'},
+   date:'May 2023',ticker:'Global health emergency declared over · Masks come off · Offices reopen · Millions still living with Long COVID ·',
+   text:'The emergency is declared over. Not for everyone. One leading idea about Long COVID is that bits of virus hang on in hidden reservoirs and keep the body inflamed. Something is hiding in the brain. Go in and dig it out.',
+   areas:[
+    {name:'Blood–brain barrier',flow:90,cell:'neuron',deco:'folds',fog:2,
+     paths:[[180,-60,300,520,360,W+60,250],[90,520,360,700,H+60]],
+     targets:[{x:360,y:560},{x:560,y:170},{x:880,y:470},{x:990,y:120}],
+     start:{x:170,y:300},exit:{x:700,y:H}},
+    {name:'Cortex',flow:40,cell:'neuron',deco:'folds',fog:2,boss:true,organK:.5,
+     paths:[[140,600,-60,600,250],[70,600,250,250,450,-60,600],[70,600,250,960,420,W+60,330],[60,600,250,600,H+60]],
+     targets:[{x:290,y:280},{x:330,y:600},{x:540,y:470},{x:830,y:220},{x:860,y:560},{x:1040,y:420}],
+     start:{x:600,y:390},exit:null},
+   ]},
 ];
-const ENDING={date:'May 2023',ticker:'Global health emergency declared over · Masks come off · Offices reopen · Life goes on ·',
-  title:'Revenge served',text:'Lungs, heart, gut, kidneys. You fought COVID through all of it, variant after variant, and you won every round. The emergency is declared over. Something is still out there, though. The final fight is coming.'};
+const ENDING={date:'Later',ticker:'Long COVID research continues · Clinics keep helping patients · Life goes on ·',
+  title:'Revenge served',text:'Lungs, heart, gut, kidneys, and finally the brain. You fought COVID through all of it and dug out what it left behind. In real bodies, Long COVID is still being studied, and people are still living with it. In this one, you won.'};
 
 // ================= state & helpers =================
 const $=id=>document.getElementById(id);
@@ -254,7 +286,7 @@ const keys={};const mouse={x:W/2,y:H/2,used:false};
 const touch={moveId:null,mx:0,my:0,vx:0,vy:0,actId:null,ax:0,ay:0,at:0,btn:null,slashHeld:false,seen:matchMedia('(pointer:coarse)').matches};
 let audio=null;
 const STAGE=()=>STAGES[S.stage],AREA=()=>STAGE().areas[S.area],RH=()=>RHYTHMS[STAGE().rhythm];
-const WAVES=()=>STAGE().areas.length*WAVES_PER_AREA;
+const WAVES=()=>STAGE().areas.filter(a=>!a.boss).length*WAVES_PER_AREA;
 const tier=()=>Math.max(0,Math.floor((S.wave-1)/2));       // virus gets tougher once every 2 waves
 const rv=()=>RH().val(S.t);
 const dmgK=()=>1+(VACCINE.dmgK-1)*S.vax;
@@ -273,7 +305,7 @@ function startStage(i){
      organ:ORGAN_MAX,alv:[],graph:null,
      v:[],bub:[],bubWave:0,parts:[],splats:[],texts:[],slashes:[],streaks:[],allies:[],shots:[],nets:[],drops:[],
      charge:RUN.charge,frags:0,vax:RUN.vax,own:new Set([...(RUN.pows||[]),...(RUN.evos||[])]),killsBy:{...(RUN.killsBy||{})},
-     chains:[],zaps:[],clone:null,cloneNext:PW.cloneEvery,fever:false,
+     chains:[],zaps:[],clone:null,cloneNext:PW.cloneEvery,fever:false,boss:null,fog:[],
      combo:0,comboT:0,best:0,kills:0,score:0,shake:0,stop:0,flash:0,banner:null};
   for(const k of STAGES[i].variants)if(fresh(k))S.vax*=ESCAPE[k];
   S.vax0=S.vax;S.p.dch=maxDash();
@@ -289,7 +321,96 @@ function enterArea(i){
   for(const a of S.allies)a.life=Math.min(a.life,.01);
   const p=S.p;p.x=A.start.x;p.y=A.start.y;p.vx=p.vy=0;
   if(i>0){S.between=1.4;S.banner={text:A.name,t:1.4}}
+  // brain fog: slow clouds that hide virus (a vaccinated T cell still sees its outline)
+  S.fog=[];for(let k=0;k<(A.fog||0);k++)S.fog.push({x:rnd(200,W-200),y:rnd(150,H-150),r:rnd(120,170),vx:rnd(-20,20),vy:rnd(-12,12),t:1e9,max:1e9,amb:true});
+  S.boss=null;if(A.boss)initBoss();
 }
+function initBoss(){
+  // Long COVID hides in reservoir cells, as far apart as they can be
+  S.wave=5;S.queue=0;
+  spreadCells(BOSS.resN).forEach((a,i)=>{a.state='infected';a.res=true;a.k=BOSSVARS[i%3];a.hp=a.max=BOSS.resHp;a.cycle=BOSS.resCycle;a.burstT=2+i*1.3;a.pulse=0});
+  S.boss={phase:1,x:W/2,y:H/2,vx:0,vy:0,r:BOSS.r,hp:BOSS.hp,max:BOSS.hp,flash:0,t:0,wx:0,wy:0,lashT:3,seedT:2.5,fogT:.5,lash:null,waveT:2,dead:false,endT:0,psn:0,psnT:0,emerge:0};
+  S.banner={text:'Long COVID is hiding in this brain',t:2.4};
+}
+const bossUp=()=>{const B=S.boss;return !!(B&&B.phase>=2&&!B.dead&&!(B.emerge>0))};
+const bossMemK=()=>has('memory')&&BOSSVARS.every(k=>(S.killsBy[k]||0)>=PW.memNeed)?PW.memK:1;
+// the exhaustion aura: near Long COVID in phase 3, your T cell slows unless your combo is 5 or more
+function auraK(){const B=S.boss;if(!B||B.phase!==3||B.dead||S.combo>=BOSS.auraCombo)return 1;
+  if(Math.hypot(S.p.x-B.x,S.p.y-B.y)>BOSS.auraR)return 1;return has('exhaustion')?BOSS.auraSlowRes:BOSS.auraSlow}
+function hitBoss(dmg,ang,who){
+  // who: 'you' (slash, dash, clone), 'ally', 'poison'
+  if(!bossUp())return false;const B=S.boss;
+  if(who!=='ally')dmg*=bossMemK();
+  if(who==='you'){
+    if(has('perforin')){B.psn=Math.min(PW.poisonMax,B.psn+1);B.psnT=PW.poisonTime}
+    B.flash=.08;sfx('hit');S.shake=Math.max(S.shake,8);addCharge(BOSS.hitCharge);if(S.combo>0)S.comboT=COMBO_TIME;S.score+=Math.round(dmg*.2);
+    for(let i=0;i<8;i++){const a=ang+Math.PI+(Math.random()-.5)*2,sp=rnd(120,380);S.parts.push({x:B.x-Math.cos(ang)*B.r*.8,y:B.y-Math.sin(ang)*B.r*.8,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:rnd(3,7),t:.5,max:.5,c:Math.random()<.5?'#a78bfa':'#2a1d3d'})}
+  }
+  B.hp-=dmg;
+  if(B.phase===2&&B.hp<=B.max/3){B.phase=3;B.lashT=1.5;B.seedT=2;S.banner={text:'Long COVID · exhaustion sets in',t:2.4};S.flash=.4;S.shake=26;sfx('call')}
+  if(B.hp<=0)bossDie();
+  return true;
+}
+function reservoirDown(a){
+  const left=S.alv.filter(c=>c.res&&c.state==='infected').length;
+  if(left>0){S.banner={text:`Reservoir destroyed · ${left} left`,t:1.8};return}
+  // the last one cracks open and Long COVID comes out
+  const B=S.boss;B.phase=2;B.x=a.x;B.y=a.y;B.wx=0;B.emerge=BOSS.emerge;B.lashT=3;B.seedT=4;B.fogT=.2;B.waveT=3;
+  S.banner={text:'Long COVID comes out of hiding',t:2.4};S.flash=.5;S.shake=30;S.stop=.2;sfx('call');
+  for(let i=0;i<50;i++){const b=Math.random()*7,sp=rnd(150,600);S.parts.push({x:a.x,y:a.y,vx:Math.cos(b)*sp,vy:Math.sin(b)*sp,r:rnd(4,10),t:rnd(.5,1),max:1,c:Math.random()<.5?'#a78bfa':'#2a1d3d'})}
+}
+function bossDie(){
+  const B=S.boss;B.dead=true;B.endT=2.8;B.lash=null;B.hp=0;S.queue=0;S.score+=BOSS.score;
+  for(const v of S.v){if(v.dead)continue;v.dead=true;for(let i=0;i<6;i++){const a=Math.random()*7;S.parts.push({x:v.x,y:v.y,vx:Math.cos(a)*200,vy:Math.sin(a)*200,r:3,t:.5,max:.5,c:VARS[v.k].col})}}
+  for(const a of S.alv)if(a.state==='infected'){a.state='ok';a.res=false;a.psn=a.psnT=0}
+  for(const f of S.fog){f.amb=false;f.t=Math.min(f.t,1.5);f.max=Math.max(1.5,f.max===1e9?1.5:f.max)}
+  for(let i=0;i<140;i++){const b=Math.random()*7,sp=rnd(150,900);S.parts.push({x:B.x,y:B.y,vx:Math.cos(b)*sp,vy:Math.sin(b)*sp,r:rnd(4,14),t:rnd(.6,1.4),max:1.4,c:['#a78bfa','#2a1d3d','#ffffff','#b9ffc4'][i%4]})}
+  S.banner={text:'Long COVID is gone',t:2.8};S.stop=.45;S.flash=.9;S.shake=44;sfx('big');sfx('call');
+}
+function bossStep(dt){
+  // returns true when the fight is over and the stage has ended
+  const B=S.boss,p=S.p;if(!B)return false;
+  if(B.dead){B.endT-=dt;if(B.endT<=0){stageEnd(true);return true}return false}
+  // virus keeps coming through the mouth the whole fight
+  B.waveT-=dt;if(B.waveT<=0){B.waveT=BOSS.waveGap[B.phase];if(S.v.length<BOSS.maxV){S.queue+=Math.round(BOSS.waveN[B.phase]*countK());S.puffNow=true}}
+  if(B.phase<2)return false;
+  B.t+=dt;B.flash=Math.max(0,B.flash-dt);
+  if(B.emerge>0){B.emerge-=dt;return false}
+  // drift between points in the tissue
+  if(!B.wx||Math.hypot(B.wx-B.x,B.wy-B.y)<40){B.wx=rnd(220,980);B.wy=rnd(170,560)}
+  const sp=BOSS.speed[B.phase],dx=B.wx-B.x,dy=B.wy-B.y,d=Math.hypot(dx,dy)||1;
+  B.vx+=(dx/d*sp-B.vx)*Math.min(1,dt*1.5);B.vy+=(dy/d*sp-B.vy)*Math.min(1,dt*1.5);B.x+=B.vx*dt;B.y+=B.vy*dt;
+  if(B.psnT>0){B.psnT-=dt;hitBoss(PW.poisonDps*B.psn*dt,0,'poison');if(B.dead)return false;if(B.psnT<=0)B.psn=0}
+  // touching it hurts; you can dash through it
+  const pd=Math.hypot(p.x-B.x,p.y-B.y),reach=P.r+B.r*.85;
+  if(pd<reach&&p.dashT<=0){const a=Math.atan2(p.y-B.y,p.x-B.x);p.x=B.x+Math.cos(a)*(reach+2);p.y=B.y+Math.sin(a)*(reach+2);
+    if(p.inv<=0){p.hp-=BOSS.touchDmg*hurtK();p.lastHit=0;p.inv=P.iframes;p.vx+=Math.cos(a)*BOSS.touchPush;p.vy+=Math.sin(a)*BOSS.touchPush;S.shake=Math.max(S.shake,12);S.flash=.15;sfx('hurt')}}
+  // tendril lash: a warning line first, then a hit along it
+  B.lashT-=dt;
+  if(!B.lash&&B.lashT<=0){B.lash={x:B.x,y:B.y,a:Math.atan2(p.y-B.y,p.x-B.x)+rnd(-.12,.12),t:BOSS.lashTele,live:0,hit:false};B.lashT=BOSS.lashGap[B.phase]}
+  if(B.lash){const L=B.lash;
+    if(L.t>0){L.t-=dt;if(L.t<=0){L.live=BOSS.lashLive;S.shake=Math.max(S.shake,14);sfx('net')}}
+    else{L.live-=dt;const ux=Math.cos(L.a),uy=Math.sin(L.a),rx=p.x-L.x,ry=p.y-L.y,along=rx*ux+ry*uy,side=-rx*uy+ry*ux;
+      if(!L.hit&&along>-P.r&&along<BOSS.lashLen&&Math.abs(side)<BOSS.lashW+P.r&&p.inv<=0&&p.dashT<=0){
+        L.hit=true;p.hp-=BOSS.lashDmg*hurtK();p.lastHit=0;p.inv=P.iframes;S.flash=.25;S.shake=Math.max(S.shake,20);sfx('hurt');
+        const sg=side>0?1:-1;p.x+=-uy*sg*40;p.y+=ux*sg*40}
+      if(L.live<=0)B.lash=null}}
+  // seeds: fired at healthy neurons; one that gets in turns the cell into a factory
+  B.seedT-=dt;if(B.seedT<=0){B.seedT=BOSS.seedGap[B.phase];const cs=spreadCells(BOSS.seedN[B.phase]);
+    for(const c of cs){const a=Math.atan2(c.y-B.y,c.x-B.x),v=makeVirus(BOSSVARS[(Math.random()*3)|0],B.x+Math.cos(a)*B.r,B.y+Math.sin(a)*B.r,Math.cos(a)*220,Math.sin(a)*220);
+      v.seed=true;v.r=BOSS.seedR;v.hp=v.max=BOSS.seedHp;v.goal=c;v.born=.3;S.v.push(v)}
+    if(cs.length){S.texts.push({x:B.x,y:B.y-B.r-24,s:'seeds',t:1,bad:true});sfx('shot')}}
+  // fog bursts
+  B.fogT-=dt;if(B.fogT<=0){B.fogT=BOSS.fogGap[B.phase];for(let i=0;i<BOSS.fogN;i++){const a=Math.random()*7;S.fog.push({x:B.x,y:B.y,r:rnd(110,150),vx:Math.cos(a)*60,vy:Math.sin(a)*60,t:BOSS.fogLife,max:BOSS.fogLife})}}
+  return false;
+}
+function stepFog(dt){
+  for(const f of S.fog){f.x+=f.vx*dt;f.y+=f.vy*dt;f.t-=dt;
+    if(f.amb){if(f.x<-f.r)f.x=W+f.r;if(f.x>W+f.r)f.x=-f.r;if(f.y<-f.r)f.y=H+f.r;if(f.y>H+f.r)f.y=-f.r}
+    else{f.vx*=Math.pow(.6,dt);f.vy*=Math.pow(.6,dt)}}
+  S.fog=S.fog.filter(f=>f.t>0);
+}
+const fogAt=(x,y)=>S.fog.some(f=>Math.hypot(f.x-x,f.y-y)<f.r*.75);
 function goDeeper(){S.trans=TRANS_TIME;S.transDone=false;S.exitOpen=false;sfx('whoosh')}
 
 // ================= the current =================
@@ -414,6 +535,7 @@ cv.addEventListener('pointerup',endTouch);cv.addEventListener('pointercancel',en
 
 // ================= your attacks =================
 function nearestVirus(x,y,max){let b=null,bd=max||1e9;for(const v of S.v){const d=Math.hypot(v.x-x,v.y-y);if(d<bd){bd=d;b=v}}
+  if(bossUp()){const B=S.boss,d=Math.hypot(B.x-x,B.y-y)-B.r*.7;if(d<bd){bd=d;b=B}}
   for(const a of S.alv)if(a.state==='infected'){const d=Math.hypot(a.x-x,a.y-y)-FACTORY.r*.6;if(d<bd){bd=d;b=a}}return b}
 function aimFace(auto){
   const p=S.p;
@@ -429,6 +551,7 @@ function slash(auto){
   const c=S.clone;
   if(c){let f=p.face,bd=PW.cloneAim||260;for(const v of S.v){const d=Math.hypot(v.x-c.x,v.y-c.y);if(d<bd){bd=d;f=Math.atan2(v.y-c.y,v.x-c.x)}}
     for(const a of S.alv)if(a.state==='infected'){const d=Math.hypot(a.x-c.x,a.y-c.y)-30;if(d<bd){bd=d;f=Math.atan2(a.y-c.y,a.x-c.x)}}
+    if(bossUp()){const B=S.boss,d=Math.hypot(B.x-c.x,B.y-c.y)-B.r*.7;if(d<bd){bd=d;f=Math.atan2(B.y-c.y,B.x-c.x)}}
     c.face=f;strike(c.x,c.y,f,true)}
 }
 function strike(px,py,face,clone){
@@ -456,6 +579,9 @@ function strike(px,py,face,clone){
     if(Math.abs(da)>P.slashArc/2+.4&&d>P.r+FACTORY.r)continue;
     hitSpike(a,P.slashDmg*dmgK());hit++;
   }
+  if(bossUp()){const B=S.boss,dx=B.x-p.x,dy=B.y-p.y,d=Math.hypot(dx,dy);
+    if(d<=P.slashRange+B.r*.8){let da=Math.atan2(dy,dx)-p.face;da=Math.atan2(Math.sin(da),Math.cos(da));
+      if(Math.abs(da)<=P.slashArc/2+.5||d<P.r+B.r){hitBoss(P.slashDmg*dmgK(),Math.atan2(dy,dx),'you');hit++}}}
   if(!clone)for(const b of S.bub){
     const dx=b.x-p.x,dy=b.y-p.y,d=Math.hypot(dx,dy);if(d>P.slashRange+VACCINE.r)continue;
     let da=Math.atan2(dy,dx)-p.face;da=Math.atan2(Math.sin(da),Math.cos(da));
@@ -495,6 +621,7 @@ function hitFactory(a,dmg,ang,byAlly,quiet){
   a.hp-=dmg;if(!quiet)a.flash=.1;
   if(a.hp>0){if(!byAlly&&!quiet){sfx('hit');S.shake=Math.max(S.shake,6)}return}
   a.psn=0;a.psnT=0;
+  if(a.res){a.res=false;reservoirDown(a)}
   // factory down: the biggest kill in the game
   a.state='dead';a.regrow=FACTORY.regrow;S.kills++;
   let pts;
@@ -523,9 +650,9 @@ function checkClone(){
 }
 function burst(a){
   // the factory pops open and spits out a swarm of whatever variant infected it
-  const V=VARS[a.k],n=FACTORY.swarm+V.facSwarm+tier();
+  const V=VARS[a.k],n=a.res?BOSS.resSwarm+tier():FACTORY.swarm+V.facSwarm+tier();
   for(let i=0;i<n;i++){const b=Math.random()*7;S.v.push(makeVirus(a.k,a.x+Math.cos(b)*30,a.y+Math.sin(b)*30,Math.cos(b)*FACTORY.throw,Math.sin(b)*FACTORY.throw))}
-  S.organ-=FACTORY.burst*V.facBurst;S.shake=Math.max(S.shake,12);
+  S.organ-=FACTORY.burst*V.facBurst*(a.res?BOSS.resBurstK:1)*(AREA().organK||1);S.shake=Math.max(S.shake,12);
   for(let i=0;i<20;i++){const b=Math.random()*7;S.parts.push({x:a.x,y:a.y,vx:Math.cos(b)*300,vy:Math.sin(b)*300,r:rnd(3,7),t:.4,max:.4,c:'#c9f27a'})}
   S.texts.push({x:a.x,y:a.y-50,s:'burst',t:.9,bad:true});sfx('hurt');
   const p=S.p,d=Math.hypot(p.x-a.x,p.y-a.y);
@@ -565,7 +692,7 @@ function allyKill(v){
 }
 
 // ================= backup =================
-function unlockedAllies(){return STAGES.slice(0,S.stage+1).map(s=>s.ally)}
+function unlockedAllies(){return STAGES.slice(0,S.stage+1).map(s=>s.ally).filter(Boolean)}
 function callBackup(){
   if(!S||!S.playing||S.charge<BACKUP.need||S.trans>0)return;
   S.charge=0;const life=BACKUP.time*(1+.3*S.vax)*(has('ifng')?PW.ifngLife:1),list=unlockedAllies(),gk=has('ifng')?PW.ifngK:1;
@@ -612,6 +739,7 @@ function stepAllies(dt){
       let f=null,fd=1e9;for(const c of S.alv)if(c.state==='infected'){const d=Math.hypot(c.x-a.x,c.y-a.y);if(d<fd){fd=d;f=c}}
       sp=290;
       if(f){tx=f.x;ty=f.y;if(fd<a.r+FACTORY.r+6){hitFactory(f,80*dmgK()*(has('ifng')?1.5:1)*dt,0,true);a.zap=(a.zap||0)+dt;if(Math.random()<dt*20)S.parts.push({x:f.x+rnd(-30,30),y:f.y+rnd(-30,30),vx:0,vy:-60,r:3,t:.3,max:.3,c:'#e0b3ff'})}}
+      else if(bossUp()){const B=S.boss;tx=B.x;ty=B.y;if(Math.hypot(B.x-a.x,B.y-a.y)<a.r+B.r+6)hitBoss(40*dmgK()*(has('ifng')?1.5:1)*dt,0,'ally')}
       else{let v=null,vd=1e9;for(const w of S.v){if(w.dead)continue;const d=Math.hypot(w.x-a.x,w.y-a.y)*(w.latch?.4:1);if(d<vd){vd=d;v=w}}
         if(v){tx=v.x;ty=v.y;if(Math.hypot(v.x-a.x,v.y-a.y)<a.r+v.r)allyKill(v)}}
     }
@@ -644,15 +772,16 @@ function step(dt){
   S.t+=dt;const p=S.p,A=AREA(),R=RH(),r=rv();
   // waves: two per area, then the way on opens and you walk into it
   const factories=S.alv.some(a=>a.state==='infected');
-  if(S.queue===0&&S.v.length===0&&!factories&&!S.exitOpen){
-    if(S.wave>=WAVES()){S.between-=dt;if(S.between<=0){stageEnd(true);return}}
+  if(A.boss){if(bossStep(dt))return}
+  else if(S.queue===0&&S.v.length===0&&!factories&&!S.exitOpen){
+    if(S.wave>=WAVES()&&S.area===STAGE().areas.length-1){S.between-=dt;if(S.between<=0){stageEnd(true);return}}
     else if(S.wave>0&&S.wave%WAVES_PER_AREA===0&&S.wave/WAVES_PER_AREA===S.area+1){
       S.exitOpen=true;S.banner={text:'Area clear. Go deeper →',t:2.2};sfx('big');
     }else{S.between-=dt;if(S.between<=0){nextWave();S.between=2.2}}
   }
   if(S.exitOpen){const e=A.exit;if(Math.hypot(p.x-e.x,p.y-e.y)<EXIT_R)goDeeper()}
   // fever: switches on while the infection is bad; faster you, slower virus, and it costs the organ
-  if(has('fever')){const nf=S.alv.filter(a=>a.state==='infected').length,on=nf>=PW.feverAt;
+  if(has('fever')){const nf=S.alv.filter(a=>a.state==='infected'&&!a.res).length,on=nf>=PW.feverAt;
     if(on&&!S.fever){S.banner={text:'Fever · you speed up, the virus slows, the organ suffers',t:2};sfx('call')}
     S.fever=on;if(on)S.organ-=PW.feverDrain*dt}
   // a puff comes in on the organ's rhythm (and right away when a wave starts)
@@ -667,9 +796,10 @@ function step(dt){
     for(const v of S.v){if(!p.hitList.has(v)&&Math.hypot(v.x-p.x,v.y-p.y)<P.r+v.r+14){p.hitList.add(v);damage(v,P.dashDmg*dmgK(),p.dashDir,360)}}
     for(const a of S.alv){if((a.state==='infected'||a.state==='spike')&&!p.hitList.has(a)&&Math.hypot(a.x-p.x,a.y-p.y)<P.r+FACTORY.r+10){p.hitList.add(a);if(a.state==='spike')hitSpike(a,P.dashDmg*dmgK());else hitFactory(a,P.dashDmg*dmgK(),p.dashDir,false)}}
     for(const b of S.bub){if(Math.hypot(b.x-p.x,b.y-p.y)<P.r+VACCINE.r+14)popBubble(b)}
+    if(bossUp()&&!p.hitList.has(S.boss)&&Math.hypot(S.boss.x-p.x,S.boss.y-p.y)<P.r+S.boss.r+10){p.hitList.add(S.boss);hitBoss(P.dashDmg*dmgK(),p.dashDir,'you')}
     if(Math.random()<.8)S.parts.push({x:p.x,y:p.y,vx:0,vy:0,r:P.r*.8,t:.2,max:.2,c:'rgba(150,255,170,.5)'});
   }else{
-    const mv=moveVec(),spd=P.speed*(S.fever?PW.feverSpeed:1);p.vx+=(mv.x*spd-p.vx)*Math.min(1,dt*14);p.vy+=(mv.y*spd-p.vy)*Math.min(1,dt*14);
+    const mv=moveVec(),spd=P.speed*(S.fever?PW.feverSpeed:1)*auraK();p.vx+=(mv.x*spd-p.vx)*Math.min(1,dt*14);p.vy+=(mv.y*spd-p.vy)*Math.min(1,dt*14);
     const fl=flowAt(p.x,p.y),m=mouth(),md=Math.hypot(p.x-m.x,p.y-m.y);
     // at the mouth the flow rushes in: it blows the T cell deeper, so it can't just wait there for the next puff
     if(r>0&&md<R.gustR){const k=R.gust*Math.min(1,r)*(1-md/R.gustR)/P.playerK;fl.x+=m.ux*k;fl.y+=m.uy*k}
@@ -700,13 +830,19 @@ function step(dt){
         v.x=a.x+Math.cos(b)*rr;v.y=a.y+Math.sin(b)*rr;v.vx=v.vy=0;
         if(v.latchT<=0){
           v.dead=true;a.state='infected';a.k=v.k;a.psn=0;a.psnT=0;a.hp=a.max=FACTORY.hp*V.facHp*(1+.25*tier());a.cycle=FACTORY.cycle*V.facCycle;a.burstT=FACTORY.first;
-          S.organ-=FACTORY.infect;S.shake=Math.max(S.shake,6);S.texts.push({x:a.x,y:a.y-46,s:'infected',t:.9,bad:true});sfx('hurt');
+          S.organ-=FACTORY.infect*(AREA().organK||1);S.shake=Math.max(S.shake,6);S.texts.push({x:a.x,y:a.y-46,s:v.seed?'Long COVID took root':'infected',t:.9,bad:true});sfx('hurt');
         }
         continue;
       }
     }
     // caught in a neutrophil's net: stuck
     if(v.trap>0){v.trap-=dt;v.vx*=.8;v.vy*=.8;v.x+=v.vx*dt;v.y+=v.vy*dt;continue}
+    if(v.seed){
+      // Long COVID's seeds fly straight at a neuron
+      if(!v.goal||v.goal.state!=='ok'){let bd=1e9;v.goal=null;for(const a of S.alv)if(a.state==='ok'){const d=Math.hypot(a.x-v.x,a.y-v.y);if(d<bd){bd=d;v.goal=a}}}
+      const tx=v.goal?v.goal.x:p.x,ty=v.goal?v.goal.y:p.y,dx=tx-v.x,dy=ty-v.y,d=Math.hypot(dx,dy)||1,sp=BOSS.seedSpeed*(v.tagged?.45:1)*(S.fever?PW.feverSlow:1);
+      v.vx+=(dx/d*sp-v.vx)*Math.min(1,dt*3);v.vy+=(dy/d*sp-v.vy)*Math.min(1,dt*3);v.x+=v.vx*dt;v.y+=v.vy*dt;
+    }else{
     if(v.goal&&v.goal.state!=='ok'){v.goal=null;v.route=null}
     const fl=flowAt(v.x,v.y),slow=(v.tagged?.45:1)*(S.fever?PW.feverSlow:1);let dvx,dvy;
     if(v.route){
@@ -724,12 +860,13 @@ function step(dt){
     const drag=Math.min(1,dt*2.5);
     v.vx+=((dvx+Math.cos(v.wob)*22)*slow-v.vx)*drag;v.vy+=((dvy+Math.sin(v.wob)*22)*slow-v.vy)*drag;
     v.x+=v.vx*dt;v.y+=v.vy*dt;
+    }
     v.x=Math.max(-25,Math.min(W+25,v.x));v.y=Math.max(-25,Math.min(H+25,v.y));
     const dp=Math.hypot(p.x-v.x,p.y-v.y);
     if(dp<P.r+v.r&&p.inv<=0&&p.dashT<=0){p.hp-=V.touchDmg*hurtK();p.lastHit=0;p.inv=P.iframes;S.shake=Math.max(S.shake,10);S.flash=.15;sfx('hurt');const a=Math.atan2(v.y-p.y,v.x-p.x);v.vx+=Math.cos(a)*300;v.vy+=Math.sin(a)*300}
     // coated in antibodies, a virion can't get into a cell any more
     if(!v.born&&!v.tagged)for(const a of S.alv){if(a.state==='ok'&&Math.hypot(a.x-v.x,a.y-v.y)<40+v.r){
-      v.latch=a;v.latchT=v.latchMax=V.latch*(a.ifn>0?PW.ifnLatchK:1);v.latchA=Math.atan2(v.y-a.y,v.x-a.x);
+      v.latch=a;v.latchT=v.latchMax=(v.seed?BOSS.seedLatch:V.latch)*(a.ifn>0?PW.ifnLatchK:1);v.latchA=Math.atan2(v.y-a.y,v.x-a.x);
       S.texts.push({x:a.x,y:a.y-46,s:'latching on!',t:.8,bad:true});break}}
   }
   // vaccine bubbles: ride the current to a healthy cell, latch on, and turn it into a spike cell
@@ -784,6 +921,7 @@ function step(dt){
   if(A.flow>30){const n=Math.random()<dt*A.flow*.4?2:0;for(let i=0;i<n;i++){const pth=A.paths[(Math.random()*A.paths.length)|0],seg=1+2*((Math.random()*((pth.length-3)/2))|0),t=Math.random(),w=pth[0]*(Math.random()-.5)*.8;
     const ax=pth[seg],ay=pth[seg+1],bx=pth[seg+2],by=pth[seg+3],L=Math.hypot(bx-ax,by-ay)||1;
     S.streaks.push({x:ax+(bx-ax)*t-(by-ay)/L*w,y:ay+(by-ay)*t+(bx-ax)/L*w,t:1.4})}}
+  stepFog(dt);
   for(const q of S.streaks){const fl=flowAt(q.x,q.y);if(q.gust&&r>0){const m=mouth();fl.x+=m.ux*R.gust*.8;fl.y+=m.uy*R.gust*.8}q.vx=fl.x;q.vy=fl.y;q.x+=fl.x*dt;q.y+=fl.y*dt;q.t-=dt}S.streaks=S.streaks.filter(q=>q.t>0);
   // keep viruses from stacking
   for(let i=0;i<S.v.length;i++)for(let j=i+1;j<S.v.length;j++){const a=S.v[i],b=S.v[j];if(a.latch||b.latch)continue;const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),m=a.r+b.r;if(d>0&&d<m){const k=(m-d)/d*.5;a.x-=dx*k;a.y-=dy*k;b.x+=dx*k;b.y+=dy*k}}
@@ -805,11 +943,11 @@ function show(id){for(const s of['start','cardScr','pickScr','end'])$(s).hidden=
 function refreshStart(){const sv=store.get(),b=$('cont');if(sv>0&&sv<STAGES.length){b.hidden=false;b.textContent=`Continue: ${STAGES[sv].name}`}else b.hidden=true}
 function showCard(i){
   const st=STAGES[i],vs=st.variants.map(k=>VARS[k].name).join(' and ');
-  $('cDate').textContent=st.date;$('cTitle').textContent=`Stage ${i+1} · ${st.name}`;
+  $('cDate').textContent=st.date;$('cTitle').textContent=st.boss?`Final stage · ${st.name}`:`Stage ${i+1} · ${st.name}`;
   $('cTicker').textContent=st.ticker+' '+st.ticker;$('cText').textContent=st.text;
   const al=ALLIES[st.ally];
   const esc=RUN.vax>0?st.variants.filter(fresh):[];
-  $('cNew').textContent=`New backup: ${al.name}, ${al.job}. Variant: ${vs}.`+(esc.length?` ${esc.map(k=>VARS[k].name).join(' and ')} partly dodges your vaccine: find a booster bubble.`:'');
+  $('cNew').textContent=(st.boss?`Final boss: Long COVID. Variants: ${vs}. Brain fog hides virus, but a vaccinated T cell sees its outline.`:`New backup: ${al.name}, ${al.job}. Variant: ${vs}.`)+(esc.length?` ${esc.map(k=>VARS[k].name).join(' and ')} partly dodges your vaccine: find a booster bubble.`:'');
   show('cardScr');$('cGo').onclick=()=>{ensureAudio();show(null);startStage(i)};
   $('cGo').focus();
 }
@@ -852,7 +990,7 @@ function stageEnd(won,why){
   $('endStats').innerHTML=`<span>Kills</span><b>${S.kills}</b><span>Best combo</span><b>${S.best}</b><span>Score</span><b>${S.score}</b><span>${st.organ} health</span><b>${Math.round(Math.max(0,S.organ))}%</b>`;
   if(won){
     RUN.score+=S.score;RUN.kills+=S.kills;RUN.charge=S.charge;RUN.vax=S.vax;RUN.killsBy={...S.killsBy};
-    // picks before the next stage (none after the last one until the final boss exists)
+    // picks before the next stage (none after the final boss)
     if(i<STAGES.length-1)RUN.pending={pow:true,evo:S.vax>=1};
     for(const k of st.variants)if(fresh(k))RUN.seen.push(k);
     const last=i===STAGES.length-1;store.set(last?0:i+1);runStore.set(last?newRun():RUN);
@@ -868,11 +1006,12 @@ function stageEnd(won,why){
     }
   }else{
     $('endDate').textContent=st.date+', again';$('endTitle').textContent='Lockdown extended';
-    $('endText').textContent=why==='cell'?`Your T cell went down on wave ${S.wave}, in the ${area}. Dash through crowds instead of standing in them.`
+    $('endText').textContent=AREA().boss?(why==='cell'?'Your T cell went down fighting Long COVID. Watch for the warning line and dash through the tendril.':'Long COVID took the brain. Kill its reservoirs fast, and cut its seeds off before they take root.')
+      :why==='cell'?`Your T cell went down on wave ${S.wave}, in the ${area}. Dash through crowds instead of standing in them.`
       :`The virus took the ${st.organ.toLowerCase()} on wave ${S.wave}, in the ${area}. Knock virions off cells before they get in, and kill factories fast.`;
     $('endGo').textContent='Try again';$('endGo').onclick=()=>{show(null);startStage(i)};
   }
-  setTimeout(()=>{show('end');$('endGo').focus()},won?600:900);
+  setTimeout(()=>{show('end');$('endGo').focus({preventScroll:true})},won?600:900);
 }
 $('play').onclick=()=>{ensureAudio();RUN=newRun();runStore.set(RUN);store.set(0);refreshStart();showCard(0)};
 $('cont').onclick=()=>{ensureAudio();RUN=runStore.get();showPick(store.get())};
@@ -912,6 +1051,10 @@ function cellShape(type,x,y,sc){
   else if(type==='vessel'){for(let i=-1;i<=1;i++){cx.beginPath();cx.ellipse(x+i*24*sc,y+(i?6:-4)*sc,24*sc,14*sc,0,0,7);cx.fill()}}
   else if(type==='muscle'){rr(x-38*sc,y-20*sc,76*sc,40*sc,14*sc);cx.fill();const f=cx.fillStyle;cx.fillStyle='rgba(0,0,0,.12)';for(let i=-2;i<=2;i++)cx.fillRect(x+i*13*sc-2,y-18*sc,4,36*sc);cx.fillStyle=f}
   else if(type==='villus'){rr(x-18*sc,y-38*sc,36*sc,76*sc,18*sc);cx.fill();rr(x-36*sc,y-6*sc,22*sc,44*sc,11*sc);cx.fill();rr(x+14*sc,y-10*sc,22*sc,48*sc,11*sc);cx.fill()}
+  else if(type==='neuron'){cx.strokeStyle=cx.fillStyle;cx.lineCap='round';cx.lineWidth=7*sc;
+    for(let i=0;i<5;i++){const g=i*1.257+.4+(x%7)*.1,mx=x+Math.cos(g)*32*sc,my=y+Math.sin(g)*32*sc;cx.beginPath();cx.moveTo(x,y);cx.lineTo(mx,my);
+      cx.lineTo(mx+Math.cos(g+.5)*16*sc,my+Math.sin(g+.5)*16*sc);cx.moveTo(mx,my);cx.lineTo(mx+Math.cos(g-.5)*16*sc,my+Math.sin(g-.5)*16*sc);cx.stroke()}
+    cx.beginPath();cx.arc(x,y,22*sc,0,7);cx.fill()}
   else{rr(x-28*sc,y-28*sc,56*sc,56*sc,12*sc);cx.fill();const f=cx.fillStyle;cx.fillStyle='rgba(0,0,0,.14)';cx.beginPath();cx.arc(x,y,10*sc,0,7);cx.fill();cx.fillStyle=f}
 }
 function deco(A,pal){
@@ -919,6 +1062,7 @@ function deco(A,pal){
   if(A.deco==='rings'){cx.lineWidth=14;for(let y=20;y<H;y+=70){cx.beginPath();cx.moveTo(460,y);cx.quadraticCurveTo(600,y+26,740,y);cx.stroke()}}
   else if(A.deco==='fibers'){cx.lineWidth=10;for(let i=-H;i<W;i+=48){cx.beginPath();cx.moveTo(i,0);cx.lineTo(i+H*.5,H);cx.stroke()}}
   else if(A.deco==='dots'){for(let x=20;x<W;x+=46)for(let y=20;y<H;y+=46){cx.beginPath();cx.arc(x+(y%92?23:0),y,5,0,7);cx.fill()}}
+  else if(A.deco==='folds'){cx.lineWidth=12;for(let y=30;y<H+40;y+=88){cx.beginPath();for(let x=-20;x<=W+20;x+=20){const yy=y+Math.sin(x*.018+y*.7)*24;x<0?cx.moveTo(x,yy):cx.lineTo(x,yy)}cx.stroke()}}
   else if(A.deco==='loops'){cx.lineWidth=8;for(let i=0;i<7;i++){cx.beginPath();cx.arc(620,360,90+i*55,i,i+4.2);cx.stroke()}}
 }
 function draw(){
@@ -948,13 +1092,20 @@ function draw(){
     const inf=a.state==='infected',dead=a.state==='dead',sc=inf?1+.08*Math.sin(a.pulse):1,grow=dead?1-a.regrow/FACTORY.regrow:0;
     let col=A.cell==='alveoli'?pal.deep:pal.cell;
     const spk=a.state==='spike';
-    if(dead)col=`rgb(${36+grow*60|0},${21+grow*30|0},${26+grow*40|0})`;else if(inf)col='#8a5a7a';else if(spk)col='#8fb8d6';
+    if(dead)col=`rgb(${36+grow*60|0},${21+grow*30|0},${26+grow*40|0})`;else if(inf)col=a.res?'#3d2c55':'#8a5a7a';else if(spk)col='#8fb8d6';
     if(!dead&&!inf&&S.v.some(v=>v.latch===a)&&(S.t*8|0)%2)col='#f0b0bf';
     cx.fillStyle=a.flash>0?'#ffffff':col;cellShape(A.cell,a.x,a.y,sc);
     if(inf){
       for(let i=0;i<5;i++){const b=a.pulse*.4+i*1.26;cx.fillStyle=VARS[a.k].col;cx.beginPath();cx.arc(a.x+Math.cos(b)*13,a.y+Math.sin(b)*10,4.5,0,7);cx.fill()}
       const k=a.burstT/a.cycle;cx.strokeStyle=k<.3?'#ffd166':'#c9f27a';cx.lineWidth=4;cx.beginPath();cx.arc(a.x,a.y,FACTORY.r+8,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,k));cx.stroke();
-      cx.fillStyle='rgba(0,0,0,.5)';cx.fillRect(a.x-24,a.y+FACTORY.r+16,48,5);cx.fillStyle='#7ee787';cx.fillRect(a.x-24,a.y+FACTORY.r+16,48*Math.max(0,a.hp/a.max),5);
+      cx.fillStyle='rgba(0,0,0,.5)';cx.fillRect(a.x-24,a.y+FACTORY.r+16,48,5);cx.fillStyle=a.res?'#a78bfa':'#7ee787';cx.fillRect(a.x-24,a.y+FACTORY.r+16,48*Math.max(0,a.hp/a.max),5);
+      if(a.res){
+        // a reservoir: Long COVID hiding inside, dark wisps reaching out
+        cx.strokeStyle=`rgba(167,139,250,${.35+.2*Math.sin(S.t*3+a.x)})`;cx.lineWidth=5;cx.beginPath();cx.arc(a.x,a.y,FACTORY.r+20,0,7);cx.stroke();
+        cx.strokeStyle='rgba(42,29,61,.85)';cx.lineWidth=4;cx.lineCap='round';
+        for(let i=0;i<7;i++){const g=i*.9+S.t*.4;cx.beginPath();cx.moveTo(a.x+Math.cos(g)*20,a.y+Math.sin(g)*20);for(let k=1;k<=4;k++){const w=Math.sin(S.t*3+i+k)*.3,rr2=20+k*12;cx.lineTo(a.x+Math.cos(g+w)*rr2,a.y+Math.sin(g+w)*rr2)}cx.stroke()}
+        cx.fillStyle='#c4b5fd';cx.font='700 12px system-ui';cx.textAlign='center';cx.fillText('reservoir',a.x,a.y+FACTORY.r+34);
+      }
     }
     if(a.ifn>0&&a.state==='ok'){cx.strokeStyle=`rgba(165,243,208,${.25+.35*Math.min(1,a.ifn/2)})`;cx.lineWidth=3;cx.setLineDash([6,6]);cx.beginPath();cx.arc(a.x,a.y,FACTORY.r+4,0,7);cx.stroke();cx.setLineDash([])}
     if(a.guard){const g=S.t*2+a.x;cx.fillStyle='#b9ffc4';cx.beginPath();cx.arc(a.x+Math.cos(g)*(FACTORY.r+2),a.y+Math.sin(g)*(FACTORY.r+2),7,0,7);cx.fill();cx.fillStyle='#2f8a3a';cx.beginPath();cx.arc(a.x+Math.cos(g)*(FACTORY.r+2),a.y+Math.sin(g)*(FACTORY.r+2),3.5,0,7);cx.fill()}
@@ -975,11 +1126,18 @@ function draw(){
     if(v.psnT>0){cx.strokeStyle='rgba(157,255,106,.7)';cx.lineWidth=1.5+v.psn;cx.beginPath();cx.arc(v.x,v.y,v.r+4,0,7);cx.stroke()}
     if(v.latch){const k=v.latchT/v.latchMax;cx.strokeStyle=k<.35?'#ffd166':'#ffffff';cx.lineWidth=3;cx.beginPath();cx.arc(v.x,v.y,v.r+9,-Math.PI/2,-Math.PI/2+Math.PI*2*k);cx.stroke()}
     if(S.vax>0){cx.strokeStyle=`rgba(155,231,255,${.55*S.vax})`;cx.lineWidth=2;cx.beginPath();cx.arc(v.x,v.y,v.r*1.6+3,0,7);cx.stroke()}
-    virus(v.x,v.y,v.r,v.spin,v.flash>0?'#ffffff':V.col);
+    if(v.seed){cx.strokeStyle='rgba(167,139,250,.8)';cx.lineWidth=3;cx.beginPath();cx.arc(v.x,v.y,v.r+5,0,7);cx.stroke()}
+    virus(v.x,v.y,v.r,v.spin,v.flash>0?'#ffffff':v.seed?'#3d2c55':V.col);
     if(v.tagged){cx.strokeStyle='#fff3b0';cx.lineWidth=2;for(let i=0;i<3;i++){const a=v.spin*.5+i*2.09,bx=v.x+Math.cos(a)*v.r*.6,by=v.y+Math.sin(a)*v.r*.6;cx.beginPath();cx.moveTo(bx,by);cx.lineTo(bx+Math.cos(a)*7,by+Math.sin(a)*7);cx.moveTo(bx+Math.cos(a)*7,by+Math.sin(a)*7);cx.lineTo(bx+Math.cos(a+.6)*12,by+Math.sin(a+.6)*12);cx.moveTo(bx+Math.cos(a)*7,by+Math.sin(a)*7);cx.lineTo(bx+Math.cos(a-.6)*12,by+Math.sin(a-.6)*12);cx.stroke()}}
     if(v.trap>0){cx.strokeStyle='rgba(220,240,255,.7)';cx.lineWidth=1.5;cx.beginPath();cx.arc(v.x,v.y,v.r+5,0,7);cx.stroke()}
     if(v.hp<v.max){cx.fillStyle='rgba(0,0,0,.5)';cx.fillRect(v.x-14,v.y-v.r-14,28,4);cx.fillStyle='#ffd166';cx.fillRect(v.x-14,v.y-v.r-14,28*v.hp/v.max,4)}
   }
+  // brain fog over the virus in it; a vaccinated T cell still sees the virus's outline
+  for(const f of S.fog){const a=Math.min(1,f.t/1.2,(f.max-f.t)/1.2)*.86,g=cx.createRadialGradient(f.x,f.y,0,f.x,f.y,f.r);
+    g.addColorStop(0,`rgba(196,190,222,${a})`);g.addColorStop(.6,`rgba(184,178,212,${a*.8})`);g.addColorStop(1,'rgba(184,178,212,0)');cx.fillStyle=g;cx.beginPath();cx.arc(f.x,f.y,f.r,0,7);cx.fill()}
+  if(S.vax>0&&S.fog.length)for(const v of S.v)if(fogAt(v.x,v.y)){cx.strokeStyle=`rgba(80,170,230,${.9*S.vax})`;cx.lineWidth=2.5;cx.beginPath();cx.arc(v.x,v.y,v.r*1.6+3,0,7);cx.stroke()}
+  // Long COVID itself and its warning line stay visible above the fog
+  if(S.boss)drawBoss(S.boss);
   // vaccine bubbles: a see-through fat bubble with a strand of mRNA inside
   for(const b of S.bub){
     const rr=VACCINE.r*(1+.06*Math.sin(b.wob*2));
@@ -1016,7 +1174,7 @@ function draw(){
   const p=S.p;
   if(!(p.inv>0&&p.dashT<=0&&((S.t*20)|0)%2)){
     if(S.vax>0){cx.fillStyle=`rgba(155,231,255,${.25*S.vax})`;cx.beginPath();cx.arc(p.x,p.y,P.r+8,0,7);cx.fill()}
-    cx.fillStyle='#b9ffc4';cx.beginPath();cx.arc(p.x,p.y,P.r,0,7);cx.fill();
+    const slow=auraK()<1;cx.fillStyle=slow?'#9aa89e':'#b9ffc4';cx.beginPath();cx.arc(p.x,p.y,P.r,0,7);cx.fill();if(slow){cx.strokeStyle='#2a2440';cx.lineWidth=3;cx.stroke()}
     cx.fillStyle='#2f8a3a';cx.beginPath();cx.arc(p.x-Math.cos(p.face)*4,p.y-Math.sin(p.face)*4,P.r*.55,0,7);cx.fill();
     cx.strokeStyle='#e9fff0';cx.lineWidth=5;cx.beginPath();cx.moveTo(p.x+Math.cos(p.face)*P.r*.7,p.y+Math.sin(p.face)*P.r*.7);cx.lineTo(p.x+Math.cos(p.face)*(P.r+14),p.y+Math.sin(p.face)*(P.r+14));cx.stroke();
   }
@@ -1039,6 +1197,25 @@ function draw(){
   hud();
   if(S.trans>0){const k=1-Math.abs(S.trans-TRANS_TIME/2)/(TRANS_TIME/2);cx.fillStyle=`rgba(8,9,11,${Math.min(1,k*1.3)})`;cx.fillRect(0,0,innerWidth,innerHeight)}
 }
+function drawBoss(B){
+  if(B.phase<2||(B.dead&&B.endT<2.4))return;
+  const k=B.emerge>0?1-B.emerge/BOSS.emerge*.7:1,r=B.r*k*(1+.04*Math.sin(B.t*3));
+  // the exhaustion aura in phase 3
+  if(B.phase===3&&!B.dead){cx.fillStyle=`rgba(90,60,140,${.08+.04*Math.sin(B.t*4)})`;cx.beginPath();cx.arc(B.x,B.y,BOSS.auraR,0,7);cx.fill();
+    cx.strokeStyle=`rgba(167,139,250,${.35+.15*Math.sin(B.t*4)})`;cx.lineWidth=3;cx.setLineDash([12,10]);cx.beginPath();cx.arc(B.x,B.y,BOSS.auraR,0,7);cx.stroke();cx.setLineDash([])}
+  // tendril lash: a flickering warning line, then the lash itself
+  if(B.lash){const L=B.lash,ex=L.x+Math.cos(L.a)*BOSS.lashLen,ey=L.y+Math.sin(L.a)*BOSS.lashLen;
+    if(L.t>0){cx.strokeStyle=`rgba(255,90,120,${.35+.35*((S.t*14|0)%2)})`;cx.lineWidth=3;cx.setLineDash([16,10]);cx.beginPath();cx.moveTo(L.x,L.y);cx.lineTo(ex,ey);cx.stroke();cx.setLineDash([]);
+      cx.strokeStyle='rgba(255,90,120,.12)';cx.lineWidth=BOSS.lashW*2;cx.beginPath();cx.moveTo(L.x,L.y);cx.lineTo(ex,ey);cx.stroke()}
+    else{cx.strokeStyle='rgba(167,139,250,.5)';cx.lineWidth=BOSS.lashW*2+10;cx.beginPath();cx.moveTo(L.x,L.y);cx.lineTo(ex,ey);cx.stroke();
+      cx.strokeStyle='#2a1d3d';cx.lineWidth=BOSS.lashW*2;cx.beginPath();cx.moveTo(L.x,L.y);cx.lineTo(ex,ey);cx.stroke()}}
+  const g=cx.createRadialGradient(B.x,B.y,r*.5,B.x,B.y,r*2.3);g.addColorStop(0,'rgba(70,40,110,.55)');g.addColorStop(1,'rgba(70,40,110,0)');cx.fillStyle=g;cx.beginPath();cx.arc(B.x,B.y,r*2.3,0,7);cx.fill();
+  cx.strokeStyle='#4b3768';cx.lineCap='round';cx.lineWidth=7;
+  for(let i=0;i<10;i++){const a=i*.628+B.t*.3;cx.beginPath();cx.moveTo(B.x+Math.cos(a)*r*.8,B.y+Math.sin(a)*r*.8);for(let s2=1;s2<=6;s2++){const rr2=r*.8+s2*15*k,w=Math.sin(B.t*3+i+s2*.8)*.25;cx.lineTo(B.x+Math.cos(a+w)*rr2,B.y+Math.sin(a+w)*rr2)}cx.stroke()}
+  virus(B.x,B.y,r,B.t*.2,B.flash>0?'#ffffff':'#2a1d3d');
+  cx.fillStyle=`rgba(167,139,250,${.3+.1*Math.sin(B.t*5)})`;cx.beginPath();cx.arc(B.x,B.y,r*.6,0,7);cx.fill();
+  if(B.psnT>0){cx.strokeStyle='rgba(157,255,106,.7)';cx.lineWidth=2+B.psn*1.5;cx.beginPath();cx.arc(B.x,B.y,r+8,0,7);cx.stroke()}
+}
 function bar(x,y,w,h,f,col,label){cx.fillStyle='rgba(0,0,0,.45)';cx.fillRect(x,y,w,h);cx.fillStyle=col;cx.fillRect(x,y,w*Math.max(0,Math.min(1,f)),h);cx.fillStyle='#c9d1d9';cx.font='600 12px system-ui';cx.textAlign='left';cx.fillText(label,x,y-5)}
 function hud(){
   const m=14,st=STAGE(),A=AREA(),R=RH(),r=rv(),nf=S.alv.filter(a=>a.state==='infected').length,ready=S.charge>=BACKUP.need;
@@ -1052,8 +1229,13 @@ function hud(){
   let hy=m+144;
   if(nf){cx.fillStyle='#c9f27a';cx.fillText(`${nf} infected cell${nf>1?'s':''} pumping out virus`,m,hy);hy+=18}
   if(S.fever){cx.fillStyle='#ffb08a';cx.fillText('Fever · faster you, slower virus, the organ suffers',m,hy);hy+=18}
+  const B=S.boss;
+  if(B&&!B.dead){cx.fillStyle='#c4b5fd';
+    const left=S.alv.filter(a=>a.res&&a.state==='infected').length;
+    cx.fillText(B.phase===1?`Long COVID is hiding · destroy its reservoirs (${left} left)`:B.phase===2?'Dash through the tendril · cut seeds off before they take root':auraK()<1?'Exhausted · build a 5 combo to shake it off':'Exhaustion aura · keep your combo at 5+ near Long COVID',m,hy);hy+=18}
+  else if(S.fog.length){cx.fillStyle='#c4b5fd';cx.fillText('Brain fog hides virus'+(S.vax>0?' · your vaccine shows its outline':''),m,hy);hy+=18}
   const kit=[...S.own].map(PICKNAME);if(kit.length){cx.fillStyle='rgba(201,209,217,.6)';cx.fillText(kit.join(' · '),m,hy)}
-  cx.textAlign='right';cx.fillStyle='#c9d1d9';cx.font='600 13px system-ui';cx.fillText(`${st.name} · ${A.name} ${S.area+1}/${st.areas.length} · Wave ${Math.max(1,S.wave)}/${WAVES()}`,innerWidth-m,m+18);
+  cx.textAlign='right';cx.fillStyle='#c9d1d9';cx.font='600 13px system-ui';cx.fillText(`${st.name} · ${A.name} ${S.area+1}/${st.areas.length} · `+(A.boss?'Long COVID':`Wave ${Math.max(1,S.wave)}/${WAVES()}`),innerWidth-m,m+18);
   cx.fillStyle='#fff';cx.font='700 18px system-ui';cx.fillText(RUN.score+S.score,innerWidth-m,m+40);
   if(S.combo>=2){
     const k=S.comboT/COMBO_TIME,sz=Math.min(78,34+S.combo*1.2);
@@ -1061,6 +1243,11 @@ function hud(){
     cx.font='600 12px system-ui';cx.fillStyle='#c9d1d9';cx.fillText('COMBO',innerWidth/2,m+sz+16);
     cx.fillStyle='rgba(255,255,255,.2)';cx.fillRect(innerWidth/2-50,m+sz+22,100,4);cx.fillStyle='#ffd166';cx.fillRect(innerWidth/2-50,m+sz+22,100*k,4);
   }
+  // Long COVID's health along the bottom, marked where exhaustion sets in
+  if(B&&(B.phase>=2||B.dead)){const w=Math.min(560,innerWidth*.5),x=(innerWidth-w)/2,y=innerHeight-(touch.seen?24:30);
+    cx.fillStyle='rgba(0,0,0,.55)';cx.fillRect(x,y,w,10);cx.fillStyle=B.phase===3?'#c084fc':'#a78bfa';cx.fillRect(x,y,w*Math.max(0,B.hp/B.max),10);
+    cx.fillStyle='rgba(255,255,255,.6)';cx.fillRect(x+w/3-1,y-2,2,14);
+    cx.fillStyle='#e9e3ff';cx.font='800 12px system-ui';cx.textAlign='center';cx.fillText('LONG COVID'+(B.phase===3?' · EXHAUSTION':''),innerWidth/2,y-6)}
   if(S.banner){cx.globalAlpha=Math.min(1,S.banner.t*2);cx.textAlign='center';cx.fillStyle='#fff';let bf=innerWidth<700?20:26;cx.font=`800 ${bf}px system-ui`;const bw=cx.measureText(S.banner.text).width,bmax=innerWidth*.62;if(bw>bmax){bf=Math.max(12,bf*bmax/bw);cx.font=`800 ${bf}px system-ui`}cx.fillText(S.banner.text,innerWidth/2,innerHeight*.62);cx.globalAlpha=1}
   if(touch.seen&&S.playing){
     const B=buttons(),p=S.p;
@@ -1090,7 +1277,7 @@ function frame(now){
 }
 refreshStart();resize();requestAnimationFrame(frame);
 // test hook: lets automated playtests drive the game
-window.__fc={showPick,POWERS,EVOS,pairHint,get S(){return S},get RUN(){return RUN},set RUN(r){RUN=r},stageEnd,showCard,step,popBubble,hitSpike,enterArea,slash,dash,callBackup,startStage,keys,mouse,touch,STAGES,VARS,flowAt,mouth,rv};
+window.__fc={hitBoss,BOSS,get bossUp(){return bossUp()},auraK,showPick,POWERS,EVOS,pairHint,get S(){return S},get RUN(){return RUN},set RUN(r){RUN=r},stageEnd,showCard,step,popBubble,hitSpike,enterArea,slash,dash,callBackup,startStage,keys,mouse,touch,STAGES,VARS,flowAt,mouth,rv};
 })();
 </script>
 </body>
