@@ -13,7 +13,7 @@ Each area has 2 waves. When an area is clear, a passage opens and you walk into 
 
 **Backup.** Kills charge the backup bar. When it's full, call in every backup cell you've unlocked. Each stage adds one: a macrophage that engulfs virus, neutrophils that throw nets, a B cell that fires antibodies (tagged virions are slowed and can't latch on), and an NK cell that kills infected factories.
 
-**Vaccine.** Killed factories, and sometimes virions, drop spike fragments. Collect 5 and you're vaccinated for the rest of the stage: you hit harder, backup charges faster and lasts longer, and virions are outlined.
+**Vaccine.** From wave 2, a vaccine bubble (an mRNA bubble) drifts in with a puff. Don't hit it: if it reaches a cell, that cell shows spike proteins but makes no virus. Kill that spike cell and grab its spike fragments to be vaccinated for the rest of the stage: you hit harder, backup charges faster and lasts longer, and virions are outlined. Hit the bubble and it's wasted, and another comes with a later wave.
 
 Progress is saved, so you can continue from the last stage you reached. The final boss is still to be designed.
 
