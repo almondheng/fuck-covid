@@ -160,7 +160,8 @@ const BOSS={hp:11000,r:62,speed:[0,0,45,95],touchDmg:4,touchPush:520,score:1500,
   lashGap:[0,0,6,4],lashTele:1,lashLive:.22,lashW:26,lashLen:1100,lashDmg:14,
   seedGap:[0,0,7,5],seedN:[0,0,2,3],seedHp:45,seedR:17,seedSpeed:120,seedLatch:3,
   fogGap:[0,0,8,11],fogN:3,fogLife:9,
-  auraR:380,auraCombo:5,auraSlow:.62,auraSlowRes:.82,hitCharge:.5};
+  auraR:380,auraCombo:5,auraSlow:.62,auraSlowRes:.82,hitCharge:.5,
+  feverCap:15};  // Fever drains the brain by at most this much in the whole boss fight
 const BOSSVARS=['alpha','delta','omicron'];
 
 // ================= rhythms: what drives each organ's current =================
@@ -305,7 +306,7 @@ function startStage(i){
      organ:ORGAN_MAX,alv:[],graph:null,
      v:[],bub:[],bubWave:0,parts:[],splats:[],texts:[],slashes:[],streaks:[],allies:[],shots:[],nets:[],drops:[],
      charge:RUN.charge,frags:0,vax:RUN.vax,own:new Set([...(RUN.pows||[]),...(RUN.evos||[])]),killsBy:{...(RUN.killsBy||{})},
-     chains:[],zaps:[],clone:null,cloneNext:PW.cloneEvery,fever:false,boss:null,fog:[],
+     chains:[],zaps:[],clone:null,cloneNext:PW.cloneEvery,fever:false,feverUsed:0,boss:null,fog:[],
      combo:0,comboT:0,best:0,kills:0,score:0,shake:0,stop:0,flash:0,banner:null};
   for(const k of STAGES[i].variants)if(fresh(k))S.vax*=ESCAPE[k];
   S.vax0=S.vax;S.p.dch=maxDash();
@@ -783,7 +784,9 @@ function step(dt){
   // fever: switches on while the infection is bad; faster you, slower virus, and it costs the organ
   if(has('fever')){const nf=S.alv.filter(a=>a.state==='infected'&&!a.res).length,on=nf>=PW.feverAt;
     if(on&&!S.fever){S.banner={text:'Fever · you speed up, the virus slows, the organ suffers',t:2};sfx('call')}
-    S.fever=on;if(on)S.organ-=PW.feverDrain*dt}
+    // in the boss fight the drain is capped, so a pile of factories can't burn the whole brain through Fever
+    if(on){let d=PW.feverDrain*dt;if(AREA().boss){d=Math.min(d,Math.max(0,BOSS.feverCap-S.feverUsed));S.feverUsed+=d}S.organ-=d}
+    S.fever=on}
   // a puff comes in on the organ's rhythm (and right away when a wave starts)
   const pk=Math.floor((S.t-R.at)/R.gap);
   if(S.puffK===null)S.puffK=pk;
@@ -1228,7 +1231,7 @@ function hud(){
   cx.fillStyle='#c9d1d9';cx.fillText(A.flow>30?R.label(r):R.still,m,m+126);
   let hy=m+144;
   if(nf){cx.fillStyle='#c9f27a';cx.fillText(`${nf} infected cell${nf>1?'s':''} pumping out virus`,m,hy);hy+=18}
-  if(S.fever){cx.fillStyle='#ffb08a';cx.fillText('Fever · faster you, slower virus, the organ suffers',m,hy);hy+=18}
+  if(S.fever){cx.fillStyle='#ffb08a';cx.fillText(AREA().boss&&S.feverUsed>=BOSS.feverCap?'Fever · faster you, slower virus · the brain is spared now':'Fever · faster you, slower virus, the organ suffers',m,hy);hy+=18}
   const B=S.boss;
   if(B&&!B.dead){cx.fillStyle='#c4b5fd';
     const left=S.alv.filter(a=>a.res&&a.state==='infected').length;

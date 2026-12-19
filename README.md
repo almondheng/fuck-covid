@@ -23,7 +23,7 @@ Each area has 2 waves. When an area is clear, a passage opens and you walk into 
 | Perforin | Your hits poison virions and factories (up to 3 stacks, 4 s, 8 damage a second each). |
 | Clonal expansion | Every 15-kill combo spawns a clone T cell that copies your slashes for 6 s. |
 | Interferon | Killing a factory makes cells nearby resist latching (2.5x longer) for 8 s. |
-| Fever | While 3 or more factories are up, you move 30% faster and virus 30% slower, but the organ loses 1.2 health a second. |
+| Fever | While 3 or more factories are up, you move 30% faster and virus 30% slower, but the organ loses 1.2 health a second (at most 15 in the whole boss fight). |
 | Memory T cells | Once you've killed 40 of a variant, you hit it 40% harder for the rest of the campaign. Against Long COVID, once you've killed 40 of every variant. |
 
 | Evolution | What it does | Best with |
