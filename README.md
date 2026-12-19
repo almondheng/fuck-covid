@@ -10,11 +10,11 @@ Five stages run through the pandemic, each with a story card dated from late 202
 4. **Kidneys** (spring 2022): Delta and Omicron together. 3 areas: renal artery, glomerulus, tubule. Steady filtered flow.
 5. **Brain** (May 2023): the final boss, Long COVID. A warm-up area (the blood–brain barrier, 2 waves of all three variants), then the boss fight in the cortex. A slow pulse of brain fluid, and brain fog that hides virus (a vaccinated T cell still sees its outline).
 
-Each area has 2 waves. When an area is clear, a passage opens and you walk into the next one. Virions come in through each area's one mouth, split into groups and go down different branches. They can't swim: they ride the organ's current and home in on healthy cells. A virion that reaches a cell latches on and takes a moment to get in, so slash it off in time and the cell is saved. Otherwise the cell becomes a factory that bursts out more virus until your T cell kills it. A killed cell regrows after 15 seconds. The virus gets tougher every 2 waves.
+Each area has 2 waves. When an area is clear, a passage opens and you walk into the next one. Virions come in through the tube openings at the edge of the screen (in the kidney tubule, its far end too). Each puff picks one at random, on the organ's rhythm, then splits into groups that go down different branches. Between puffs, a virion or two seeps in through any opening, so there's no safe spot to wait at. They can't swim: they ride the organ's current and home in on healthy cells. A virion that reaches a cell latches on and takes a moment to get in, so slash it off in time and the cell is saved. Otherwise the cell becomes a factory that bursts out more virus until your T cell kills it. A killed cell regrows after 15 seconds. The virus gets tougher every 2 waves.
 
 **Backup.** Kills charge the backup bar. When it's full, call in every backup cell you've unlocked. Each stage adds one: a macrophage that engulfs virus, neutrophils that throw nets, a B cell that fires antibodies (tagged virions are slowed and can't latch on), and an NK cell that kills infected factories.
 
-**Vaccine.** From wave 2, a vaccine bubble (an mRNA bubble) drifts in with a puff. Don't hit it: if it reaches a cell, that cell shows spike proteins but makes no virus. Kill that spike cell and grab its spike fragments to be vaccinated for the rest of the stage: you hit harder, backup charges faster and lasts longer, and virions are outlined. Hit the bubble and it's wasted, and another comes with a later wave.
+**Vaccine.** From wave 2, a vaccine bubble (an mRNA bubble) drifts in with a puff. Don't hit it: it cracks with each hit and pops on the 3rd. If it reaches a cell, that cell shows spike proteins but makes no virus. Kill that spike cell and grab its spike fragments to be vaccinated for the rest of the stage: you hit harder, backup charges faster and lasts longer, and virions are outlined. Pop the bubble and it's wasted, and another comes with a later wave.
 
 **Power-ups and evolutions.** After each stage you clear (except the brain), choose any power-up you don't have yet. Finish a stage fully vaccinated and you also choose an evolution you don't have, which makes your T cell itself stronger. Each lasts for the rest of the campaign.
 
@@ -36,7 +36,7 @@ Each area has 2 waves. When an area is clear, a passage opens and you walk into 
 | Migration | Two dash charges, and each dash goes 30% further. | Perforin, Fever |
 | Exhaustion resistance | Half damage while your combo is 10 or more. | Clonal expansion, Serial killer |
 
-**Long COVID.** The final boss fights in 3 phases while virus keeps coming through the mouth. In the cortex, infections and factory bursts cost the brain half what they do elsewhere.
+**Long COVID.** The final boss fights in 3 phases while virus keeps coming through the openings. In the cortex, infections and factory bursts cost the brain half what they do elsewhere.
 
 | Phase | What happens | How to beat it |
 |---|---|---|

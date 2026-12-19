@@ -149,7 +149,7 @@ const hurtK=()=>has('exhaustion')&&S.combo>=PW.exhaustAt?PW.exhaustK:1;
 // boosters: a new variant partly escapes the vaccine, so its strength drops when that variant first shows up,
 // and the stage's bubbles become booster bubbles that bring it back to full (as with real Delta and Omicron)
 const ESCAPE={alpha:1,delta:.6,omicron:.3};
-const VACCINE={need:5,spikeDrop:5,dmgK:1.5,chargeK:1.5,life:14,firstWave:2,r:21,seek:95,latch:1.6,spikeHp:70,score:30};
+const VACCINE={hits:3,hitGap:.3,need:5,spikeDrop:5,dmgK:1.5,chargeK:1.5,life:14,firstWave:2,r:21,seek:95,latch:1.6,spikeHp:70,score:30};
 
 // ================= the final boss: Long COVID =================
 // One leading idea about Long COVID is that bits of virus hang on in hidden reservoirs and keep the body inflamed.
@@ -320,7 +320,7 @@ function startStage(i){
 function enterArea(i){
   const A=STAGE().areas[i];S.area=i;S.exitOpen=false;
   S.alv=A.targets.map(a=>({...a,state:'ok',hp:0,max:FACTORY.hp,burstT:0,cycle:FACTORY.cycle,flash:0,pulse:0,regrow:0,k:'alpha'}));
-  S.graph=buildGraph(A);
+  S.graph=buildGraph(A);S.opens=openings(A,S.graph);S.seepT=rnd(.8,1.6);
   S.bub=[];S.chains=[];S.zaps=[];S.streaks=[];S.splats=[];S.parts=[];S.slashes=[];S.texts=[];S.nets=[];S.shots=[];
   for(const d of S.drops)d.t=Math.min(d.t,.01);       // fragments left behind are lost
   for(const a of S.allies)a.life=Math.min(a.life,.01);
@@ -430,6 +430,9 @@ function flowAt(x,y){
   const k=bd<=0?1:Math.max(0,1-bd/90),f=A.flow*k*rv();
   return{x:best.ux*f,y:best.uy*f};
 }
+// how much of the current pushes something heading for (dx,dy): all of it, less when it runs against it, none off-screen
+// (so a virion that came in by a downstream opening isn't swept back out)
+const against=(fl,dx,dy,x,y)=>x<0||x>W||y<0||y>H?0:fl.x*dx+fl.y*dy<0?.4:1;
 // where the first tube crosses into view, and which way it points
 function mouth(){
   const p=AREA().paths[0],dx=p[3]-p[1],dy=p[4]-p[2],L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L;
@@ -440,16 +443,31 @@ function mouth(){
 function buildGraph(A){
   const nodes=new Map(),add=(x,y)=>{const k=x+','+y;if(!nodes.has(k))nodes.set(k,{x,y,n:[]});return nodes.get(k)},segs=[];
   for(const p of A.paths)for(let i=1;i+3<p.length;i+=2){const a=add(p[i],p[i+1]),b=add(p[i+2],p[i+3]);a.n.push(b);b.n.push(a);segs.push([a,b])}
-  return{segs,root:add(A.paths[0][1],A.paths[0][2])};
+  return{segs,nodes,root:add(A.paths[0][1],A.paths[0][2])};
 }
-function routeTo(c){
-  const G=S.graph;let best=G.root,bd=1e9,proj={x:c.x,y:c.y};
-  for(const [a,b] of G.segs){const dx=b.x-a.x,dy=b.y-a.y,L2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((c.x-a.x)*dx+(c.y-a.y)*dy)/L2)),px=a.x+dx*t,py=a.y+dy*t,d=Math.hypot(c.x-px,c.y-py);if(d<bd){bd=d;best=a;proj={x:px,y:py}}}
-  const prev=new Map([[G.root,null]]),q=[G.root];
-  while(q.length){const u=q.shift();if(u===best)break;for(const w of u.n)if(!prev.has(w)){prev.set(w,u);q.push(w)}}
+function routeTo(c,from){
+  // shortest way along the tubes from an opening (the first tube's mouth by default) to cell c
+  const G=S.graph,start=from||G.root;let sa=G.root,sb=G.root,bd=1e9,proj={x:c.x,y:c.y};
+  for(const [a,b] of G.segs){const dx=b.x-a.x,dy=b.y-a.y,L2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((c.x-a.x)*dx+(c.y-a.y)*dy)/L2)),px=a.x+dx*t,py=a.y+dy*t,d=Math.hypot(c.x-px,c.y-py);if(d<bd){bd=d;sa=a;sb=b;proj={x:px,y:py}}}
+  const dist=new Map([[start,0]]),prev=new Map([[start,null]]),todo=new Set([start]);
+  while(todo.size){let u=null;for(const n of todo)if(!u||dist.get(n)<dist.get(u))u=n;todo.delete(u);
+    for(const w of u.n){const nd=dist.get(u)+Math.hypot(w.x-u.x,w.y-u.y);if(!dist.has(w)||nd<dist.get(w)){dist.set(w,nd);prev.set(w,u);todo.add(w)}}}
+  const via=n=>dist.has(n)?dist.get(n)+Math.hypot(proj.x-n.x,proj.y-n.y):1e9,best=via(sb)<via(sa)?sb:sa;
   const path=[];for(let u=best;u;u=prev.get(u))path.unshift(u);
   return [...path.slice(1).map(u=>({x:u.x,y:u.y})),proj,{x:c.x,y:c.y}];
 }
+// the openings virus can come in by: every tube end at the edge of the screen (if there's only one, the tubes' dead ends count too)
+function openings(A,G){
+  const ends=[];
+  for(const p of A.paths){const n=p.length;
+    for(const [x,y] of [[p[1],p[2]],[p[n-2],p[n-1]]]){const node=G.nodes.get(x+','+y);
+      if(node&&node.n.length===1&&!ends.some(e=>e.node===node))ends.push({node,w:p[0],edge:x<40||x>W-40||y<40||y>H-40})}}
+  let use=ends.filter(e=>e.edge);if(use.length<2)use=ends;
+  return use.map(e=>{const a=e.node,b=a.n[0],dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L;
+    let x=a.x,y=a.y;for(let i=0;i<400&&(x<8||x>W-8||y<8||y>H-8);i++){x+=ux*2;y+=uy*2}
+    return{x,y,ux,uy,w:e.w,node:a,main:a===G.root}});
+}
+const pickOpen=()=>S.opens[(Math.random()*S.opens.length)|0];
 
 // ================= waves & puffs =================
 const okCells=()=>S.alv.filter(a=>a.state==='ok');
@@ -457,6 +475,8 @@ const okCells=()=>S.alv.filter(a=>a.state==='ok');
 const organK=()=>AREA().organK||1;
 function countK(){const vs=STAGE().variants;return STAGE().diff*vs.reduce((s,k)=>s+VARS[k].countK,0)/vs.length}
 function waveSize(){return Math.round((6+S.wave*5)*countK())}
+// the trickle between beats: how often a virion or two seeps in, and how long after a puff it starts
+const SEEP={gap:[.7,1.5],after:.6};
 function puffSize(){return Math.round((5+S.wave*2)*countK())}
 function makeVirus(k,x,y,vx,vy){
   const V=VARS[k],hp=V.hp*(1+.3*tier());
@@ -470,10 +490,10 @@ function spreadCells(k){
   return out;
 }
 function puff(){
-  // a puff carries a cluster of virions in through the mouth; it splits into groups that follow different branches
+  // a puff carries a cluster of virions in through one of the openings, picked at random; it splits into groups that follow different branches
   const n=Math.min(S.queue,puffSize());if(n<=0)return;S.queue-=n;S.lastPuff=S.t;
-  const m=mouth(),ang=Math.atan2(m.uy,m.ux),vs=STAGE().variants;
-  const groups=spreadCells(S.wave>WAVES()/2?3:2),routes=groups.map(routeTo);
+  const m=pickOpen(),ang=Math.atan2(m.uy,m.ux),vs=STAGE().variants;
+  const groups=spreadCells(S.wave>WAVES()/2?3:2),routes=groups.map(c=>routeTo(c,m.node));
   for(let i=0;i<n;i++){
     const g=groups.length?i%groups.length:0,k=vs[g%vs.length];
     const off=(Math.random()-.5)*m.w*.7,a=ang+(Math.random()-.5)*1.2,sp=rnd(90,180);
@@ -484,11 +504,23 @@ function puff(){
   // from wave 2, the first puff of each wave brings a vaccine bubble, until you're vaccinated or one is already on its way
   if(S.vax<1&&S.wave>=VACCINE.firstWave&&S.bubWave!==S.wave&&!S.bub.length&&!S.alv.some(a=>a.state==='spike')){
     S.bubWave=S.wave;const g=spreadCells(1)[0];
-    const b={x:m.x,y:m.y,vx:m.ux*60,vy:m.uy*60,goal:g||null,route:g?routeTo(g):null,wp:0,latch:null,latchT:0,latchA:0,wob:Math.random()*7,born:1,dead:false};
-    S.bub.push(b);S.texts.push({x:m.x,y:m.y+30,s:`${S.vax>0?'booster':'vaccine'} bubble · don't hit it`,t:2.2,good:true});
+    const b={x:m.x,y:m.y,vx:m.ux*60,vy:m.uy*60,goal:g||null,route:g?routeTo(g,m.node):null,wp:0,latch:null,latchT:0,latchA:0,wob:Math.random()*7,born:1,dead:false,hp:VACCINE.hits,flash:0};
+    S.bub.push(b);S.texts.push({x:m.x+m.ux*50,y:m.y+m.uy*50,s:`${S.vax>0?'booster':'vaccine'} bubble · don't hit it`,t:2.2,good:true});
   }
   for(let i=0;i<26;i++){const a=ang+(Math.random()-.5)*1.4,sp=rnd(60,220);S.parts.push({x:m.x,y:m.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:rnd(6,16),t:rnd(.6,1),max:1,c:'rgba(255,215,225,.3)'})}
   sfx('whoosh');
+}
+function seep(){
+  // between beats a virion or two slips in through any opening, so there's no safe spot or quiet moment to wait in
+  const n=Math.min(S.queue,Math.max(1,Math.round(rnd(.5,1.5)*countK())));if(n<=0)return;S.queue-=n;
+  const m=pickOpen(),ang=Math.atan2(m.uy,m.ux),vs=STAGE().variants,g=spreadCells(1)[0],route=g?routeTo(g,m.node):null;
+  for(let i=0;i<n;i++){
+    const k=vs[(Math.random()*vs.length)|0],off=(Math.random()-.5)*m.w*.5,a=ang+(Math.random()-.5)*.8,sp=rnd(70,130);
+    const v=makeVirus(k,m.x-m.uy*off,m.y+m.ux*off,Math.cos(a)*sp,Math.sin(a)*sp);
+    if(g){v.goal=g;v.route=route;v.wp=0}
+    S.v.push(v);
+  }
+  for(let i=0;i<8;i++){const a=ang+(Math.random()-.5)*1.2,sp=rnd(40,140);S.parts.push({x:m.x,y:m.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:rnd(4,10),t:rnd(.4,.7),max:.7,c:'rgba(255,215,225,.25)'})}
 }
 function nextWave(){
   S.wave++;S.queue=waveSize();S.puffNow=true;
@@ -593,7 +625,7 @@ function strike(px,py,face,clone){
     const dx=b.x-p.x,dy=b.y-p.y,d=Math.hypot(dx,dy);if(d>slashR()+VACCINE.r)continue;
     let da=Math.atan2(dy,dx)-p.face;da=Math.atan2(Math.sin(da),Math.cos(da));
     if(Math.abs(da)>slashA()/2&&d>P.r+VACCINE.r)continue;
-    popBubble(b);
+    hitBubble(b);
   }
   if(hit)S.shake=Math.max(S.shake,4+hit*1.5);
 }
@@ -606,11 +638,18 @@ function dash(auto){
 }
 function addCharge(n){if(S.charge<BACKUP.need){S.charge=Math.min(BACKUP.need,S.charge+n*(1+(VACCINE.chargeK-1)*S.vax));if(S.charge>=BACKUP.need){S.texts.push({x:S.p.x,y:S.p.y-50,s:'Backup ready',t:1.2});sfx('ready')}}}
 function dropFrag(x,y,n){if(S.vax>=1)return;for(let i=0;i<n;i++){const a=Math.random()*7;S.drops.push({x,y,vx:Math.cos(a)*120,vy:Math.sin(a)*120,t:VACCINE.life,spin:Math.random()*7})}}
+function hitBubble(b){
+  // a stray hit only cracks the bubble; the third one pops it (a quick double hit counts once)
+  if(b.dead||b.inv>0)return;b.hp--;b.inv=VACCINE.hitGap;b.flash=.2;
+  if(b.hp<=0){popBubble(b);return}
+  for(let i=0;i<8;i++){const a=Math.random()*7,sp=rnd(60,160);S.parts.push({x:b.x,y:b.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:rnd(2,4),t:.35,max:.35,c:'#bfefff'})}
+  S.texts=S.texts.filter(t=>t.bub!==b);S.texts.push({x:b.x,y:b.y-34,s:`careful · ${b.hp} more hit${b.hp>1?'s':''} pops it`,t:1.1,bad:true,bub:b});sfx('hit');
+}
 function popBubble(b){
-  // hit it and the vaccine is wasted: another comes with a later wave
+  // pop it and the vaccine is wasted: another comes with a later wave
   if(b.dead)return;b.dead=true;
   for(let i=0;i<22;i++){const a=Math.random()*7,sp=rnd(80,260);S.parts.push({x:b.x,y:b.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:rnd(2,5),t:.5,max:.5,c:'#bfefff'})}
-  S.texts.push({x:b.x,y:b.y-30,s:'vaccine wasted',t:1.2,bad:true});sfx('pop');
+  S.texts=S.texts.filter(t=>t.bub!==b);S.texts.push({x:b.x,y:b.y-30,s:'vaccine wasted',t:1.2,bad:true});sfx('pop');
 }
 function hitSpike(a,dmg){
   // a cell showing spike proteins: your T cell kills it, and that's how the body learns
@@ -798,13 +837,15 @@ function step(dt){
   if(S.puffK===null)S.puffK=pk;
   if(S.queue>0&&(S.puffNow||(pk!==S.puffK&&S.t-S.lastPuff>1.5))){S.puffNow=false;puff()}
   S.puffK=pk;
+  // and between beats, the odd virion seeps in
+  S.seepT-=dt;if(S.seepT<=0){S.seepT=rnd(SEEP.gap[0],SEEP.gap[1]);if(S.queue>0&&S.t-S.lastPuff>SEEP.after)seep()}
   // player
   p.lastHit+=dt;if(p.lastHit>P.regenDelay)p.hp=Math.min(P.hp,p.hp+P.regen*dt);p.slash=Math.max(0,p.slash-dt);p.slashT=Math.max(0,p.slashT-dt);if(p.dch<maxDash()){p.dash-=dt;if(p.dash<=0){p.dch++;p.dash=p.dch<maxDash()?P.dashCd:0}}p.inv=Math.max(0,p.inv-dt);
   if(p.dashT>0){
     p.dashT-=dt;const s=dashDist()/P.dashTime;p.x+=Math.cos(p.dashDir)*s*dt;p.y+=Math.sin(p.dashDir)*s*dt;
     for(const v of S.v){if(!p.hitList.has(v)&&Math.hypot(v.x-p.x,v.y-p.y)<P.r+v.r+14){p.hitList.add(v);damage(v,P.dashDmg*dmgK(),p.dashDir,360)}}
     for(const a of S.alv){if((a.state==='infected'||a.state==='spike')&&!p.hitList.has(a)&&Math.hypot(a.x-p.x,a.y-p.y)<P.r+FACTORY.r+10){p.hitList.add(a);if(a.state==='spike')hitSpike(a,P.dashDmg*dmgK());else hitFactory(a,P.dashDmg*dmgK(),p.dashDir,false)}}
-    for(const b of S.bub){if(Math.hypot(b.x-p.x,b.y-p.y)<P.r+VACCINE.r+14)popBubble(b)}
+    for(const b of S.bub){if(Math.hypot(b.x-p.x,b.y-p.y)<P.r+VACCINE.r+14)hitBubble(b)}
     if(bossUp()&&!p.hitList.has(S.boss)&&Math.hypot(S.boss.x-p.x,S.boss.y-p.y)<P.r+S.boss.r+10){p.hitList.add(S.boss);hitBoss(P.dashDmg*dmgK(),p.dashDir,'you')}
     if(Math.random()<.8)S.parts.push({x:p.x,y:p.y,vx:0,vy:0,r:P.r*.8,t:.2,max:.2,c:'rgba(150,255,170,.5)'});
   }else{
@@ -863,8 +904,8 @@ function step(dt){
     if(!v.route){
       let tx=0,ty=0,bd=1e9;for(const a of S.alv)if(a.state==='ok'){const d=Math.hypot(a.x-v.x,a.y-v.y);if(d<bd){bd=d;tx=a.x;ty=a.y}}
       if(bd===1e9){tx=p.x;ty=p.y} // no healthy cells left: they come for you
-      const dx=tx-v.x,dy=ty-v.y,d=Math.hypot(dx,dy)||1,k=V.seek*(d<220?1.3:1);
-      dvx=fl.x+dx/d*k;dvy=fl.y+dy/d*k;
+      const dx=tx-v.x,dy=ty-v.y,d=Math.hypot(dx,dy)||1,k=V.seek*(d<220?1.3:1),fk=against(fl,dx,dy,v.x,v.y);
+      dvx=fl.x*fk+dx/d*k;dvy=fl.y*fk+dy/d*k;
     }
     const drag=Math.min(1,dt*2.5);
     v.vx+=((dvx+Math.cos(v.wob)*22)*slow-v.vx)*drag;v.vy+=((dvy+Math.sin(v.wob)*22)*slow-v.vy)*drag;
@@ -880,7 +921,7 @@ function step(dt){
   }
   // vaccine bubbles: ride the current to a healthy cell, latch on, and turn it into a spike cell
   for(const b of S.bub){
-    if(b.dead)continue;b.wob+=dt*2.5;if(b.born)b.born=Math.max(0,b.born-dt);
+    if(b.dead)continue;b.wob+=dt*2.5;if(b.born)b.born=Math.max(0,b.born-dt);b.inv=Math.max(0,(b.inv||0)-dt);b.flash=Math.max(0,(b.flash||0)-dt);
     if(b.latch){
       const a=b.latch;
       if(a.state!=='ok'){b.latch=null}
@@ -895,7 +936,7 @@ function step(dt){
     if(b.route){let w=b.route[b.wp];while(w&&Math.hypot(w.x-b.x,w.y-b.y)<40){b.wp++;w=b.route[b.wp]}
       if(!w)b.route=null;else{const dx=w.x-b.x,dy=w.y-b.y,d=Math.hypot(dx,dy)||1,fm=Math.hypot(fl.x,fl.y),sp=VACCINE.seek+(r>0?fm*1.1:0);dvx=dx/d*sp+(r<0?fl.x*.4:0);dvy=dy/d*sp+(r<0?fl.y*.4:0)}}
     if(!b.route){let tx=b.x,ty=b.y,bd=1e9;for(const a of S.alv)if(a.state==='ok'){const d=Math.hypot(a.x-b.x,a.y-b.y);if(d<bd){bd=d;tx=a.x;ty=a.y}}
-      const dx=tx-b.x,dy=ty-b.y,d=Math.hypot(dx,dy)||1,k=bd===1e9?0:VACCINE.seek;dvx=fl.x+dx/d*k;dvy=fl.y+dy/d*k}
+      const dx=tx-b.x,dy=ty-b.y,d=Math.hypot(dx,dy)||1,k=bd===1e9?0:VACCINE.seek,fk=bd===1e9?1:against(fl,dx,dy,b.x,b.y);dvx=fl.x*fk+dx/d*k;dvy=fl.y*fk+dy/d*k}
     const drag=Math.min(1,dt*2);b.vx+=(dvx+Math.cos(b.wob)*14-b.vx)*drag;b.vy+=(dvy+Math.sin(b.wob)*14-b.vy)*drag;
     b.x=Math.max(20,Math.min(W-20,b.x+b.vx*dt));b.y=Math.max(20,Math.min(H-20,b.y+b.vy*dt));
     if(!b.born)for(const a of S.alv){if(a.state==='ok'&&Math.hypot(a.x-b.x,a.y-b.y)<42+VACCINE.r){b.latch=a;b.latchT=VACCINE.latch;b.latchA=Math.atan2(b.y-a.y,b.x-a.x);break}}
@@ -1075,7 +1116,8 @@ function draw(){
   deco(A,pal);
   cx.strokeStyle=pal.tube;cx.lineCap='round';cx.lineJoin='round';
   for(const pth of A.paths){cx.lineWidth=pth[0];cx.beginPath();cx.moveTo(pth[1],pth[2]);for(let i=3;i<pth.length;i+=2)cx.lineTo(pth[i],pth[i+1]);cx.stroke()}
-  {const m=mouth(),g=cx.createRadialGradient(m.x,m.y,0,m.x,m.y,m.w*.75);g.addColorStop(0,'rgba(20,8,12,.7)');g.addColorStop(1,'rgba(20,8,12,0)');cx.fillStyle=g;cx.beginPath();cx.arc(m.x,m.y,m.w*.75,0,7);cx.fill()}
+  // every opening the virus can come in by is a dark tube end
+  for(const m of (S.opens||[mouth()])){const g=cx.createRadialGradient(m.x,m.y,0,m.x,m.y,m.w*.75);g.addColorStop(0,'rgba(20,8,12,.7)');g.addColorStop(1,'rgba(20,8,12,0)');cx.fillStyle=g;cx.beginPath();cx.arc(m.x,m.y,m.w*.75,0,7);cx.fill()}
   for(const q of S.streaks){const sp=Math.hypot(q.vx,q.vy);if(sp<8)continue;cx.strokeStyle=`rgba(255,220,230,${.22*Math.min(1,q.t)})`;cx.lineWidth=3;cx.beginPath();cx.moveTo(q.x,q.y);cx.lineTo(q.x-q.vx*.16,q.y-q.vy*.16);cx.stroke()}
   // the way on, once the area is clear
   if(S.exitOpen&&A.exit){
@@ -1146,6 +1188,11 @@ function draw(){
     cx.fillStyle='rgba(220,248,255,.35)';cx.strokeStyle='#d8f6ff';cx.lineWidth=3;cx.beginPath();cx.arc(b.x,b.y,rr,0,7);cx.fill();cx.stroke();
     cx.strokeStyle='#9be7ff';cx.lineWidth=2;cx.beginPath();for(let i=0;i<=12;i++){const t=i/12,x=b.x-rr*.6+t*rr*1.2,y=b.y+Math.sin(t*9+b.wob*3)*rr*.25;i?cx.lineTo(x,y):cx.moveTo(x,y)}cx.stroke();
     cx.fillStyle='rgba(255,255,255,.7)';cx.beginPath();cx.arc(b.x-rr*.4,b.y-rr*.4,3,0,7);cx.fill();
+    // each hit it took leaves a crack; it flashes white as it's hit
+    const hits=VACCINE.hits-(b.hp??VACCINE.hits);if(hits>0){cx.strokeStyle='#ffffff';cx.lineWidth=2;
+      for(let h=0;h<hits;h++){const a0=1+h*2.4;cx.beginPath();cx.moveTo(b.x+Math.cos(a0)*rr,b.y+Math.sin(a0)*rr);
+        for(let j=1;j<=3;j++){const a=a0+(j%2?.35:-.2),q=rr*(1-j*.26);cx.lineTo(b.x+Math.cos(a)*q,b.y+Math.sin(a)*q)}cx.stroke()}}
+    if(b.flash>0){cx.fillStyle=`rgba(255,255,255,${b.flash/.2*.7})`;cx.beginPath();cx.arc(b.x,b.y,rr+2,0,7);cx.fill()}
     if(b.latch){const k=b.latchT/VACCINE.latch;cx.strokeStyle='#9be7ff';cx.lineWidth=3;cx.beginPath();cx.arc(b.x,b.y,rr+10,-Math.PI/2,-Math.PI/2+Math.PI*2*k);cx.stroke()}
   }
   // antibodies in flight
@@ -1278,7 +1325,7 @@ function frame(now){
 }
 refreshStart();resize();requestAnimationFrame(frame);
 // test hook: lets automated playtests drive the game
-window.__fc={hitBoss,BOSS,get bossUp(){return bossUp()},auraK,showPick,POWERS,EVOS,slashR,slashA,strike,get S(){return S},get RUN(){return RUN},set RUN(r){RUN=r},stageEnd,showCard,step,popBubble,hitSpike,enterArea,slash,dash,callBackup,startStage,keys,mouse,touch,STAGES,VARS,flowAt,mouth,rv};
+window.__fc={hitBoss,BOSS,get bossUp(){return bossUp()},auraK,showPick,POWERS,EVOS,slashR,slashA,strike,get S(){return S},get RUN(){return RUN},set RUN(r){RUN=r},stageEnd,showCard,step,popBubble,hitBubble,openings,routeTo,hitSpike,enterArea,slash,dash,callBackup,startStage,keys,mouse,touch,STAGES,VARS,flowAt,mouth,rv};
 })();
 </script>
 </body>
