@@ -106,7 +106,7 @@ const VARS={
 const FACTORY={hp:110,first:5,cycle:6.5,swarm:4,throw:440,regrow:15,infect:2,burst:4,blastR:110,blastDmg:12,score:60,r:44};
 const COMBO_TIME=2.4,ORGAN_MAX=100,WAVES_PER_AREA=2,EXIT_R=80,TRANS_TIME=.7;
 // backup: kills charge the meter; one call brings every backup cell unlocked so far, each doing its real job
-const BACKUP={need:100,time:9,factoryCharge:10};
+const BACKUP={need:100,time:6,factoryCharge:10};
 const ALLIES={
   macrophage:{name:'Macrophage',job:'a huge cell that engulfs virus whole'},
   neutrophil:{name:'Neutrophils',job:'a fast swarm that throws sticky nets which trap and kill virus'},
@@ -117,8 +117,8 @@ const ALLIES={
 // but makes no virus. Kill that spike cell for its spike fragments; collect enough and you're vaccinated for the stage.
 // spikeDrop/need sets how many spike cells it takes (1 for now; retune once more power-ups exist)
 // ================= picks between stages =================
-// power-ups: one chosen after each stage you clear. evolutions: one more after a stage you finish fully vaccinated;
-// they make the T cell itself stronger. The player chooses from everything they don't have yet.
+// power-ups: one chosen after each stage you clear. evolutions: one chosen the moment you're vaccinated or boosted
+// (the fight pauses); they make the T cell itself stronger. The player chooses from everything they don't have yet.
 const POWERS={
   perforin:  {name:'Perforin',bio:'The protein killer T cells use to punch holes in infected cells.',does:'Your hits poison virus and factories.'},
   clonal:    {name:'Clonal expansion',bio:'T cells copy themselves when they find their target.',does:'Every 15 combo, a clone fights beside you.'},
@@ -128,28 +128,31 @@ const POWERS={
   fasl:      {name:'Fas ligand',bio:'Killer T cells also carry a death signal that makes infected cells they touch destroy themselves.',does:'Your slash reaches further and sweeps wider.'},
 };
 const EVOS={
-  serial:    {name:'Serial killer',bio:'A killer T cell lets go of one infected cell and goes straight for the next.',does:'Kills jump to the next virion.'},
-  effector:  {name:'Effector memory',bio:'Experienced T cells react faster.',does:'Slash 25% faster.'},
-  ifng:      {name:'IFN-γ',bio:'Killer T cells release interferon-gamma, which powers up other immune cells.',does:'Your backup cells hit harder and stay longer.'},
-  resident:  {name:'Tissue-resident memory',bio:'Some T cells settle in an organ and guard it.',does:'Cells you free stay guarded.'},
-  migration: {name:'Migration',bio:'T cells crawl and squeeze through tissue fast.',does:'Dash twice in a row, and each dash goes further.'},
-  exhaustion:{name:'Exhaustion resistance',bio:'T cells wear out in long fights, and some resist that.',does:'Half damage at combo 10+.'},
+  serial:    {name:'Serial killer',bio:'A killer T cell lets go of one infected cell and goes straight for the next.',does:'Rampage: every kill resets your slash and dash and speeds you up.'},
+  effector:  {name:'Effector memory',bio:'Experienced T cells strike faster.',does:'Twin strike: every slash swings twice.'},
+  ifng:      {name:'IFN-γ',bio:'Killer T cells release interferon-gamma, which rallies other immune cells.',does:'Double squad: twice the backup, landing with a shockwave.'},
+  resident:  {name:'Tissue-resident memory',bio:'Some T cells settle in an organ and guard it.',does:'Sentinels: each cell you free gets a T cell that kills virus near it.'},
+  migration: {name:'Migration',bio:'T cells crawl and squeeze through tissue fast.',does:'Razor trail: 3 dashes in a row, each leaving a trail that cuts virus.'},
+  exhaustion:{name:'Exhaustion resistance',bio:'T cells wear out in long fights, and some resist that.',does:'Unstoppable: at combo 10+, no damage, and you run virus over.'},
 };
 const PICKNAME=id=>(POWERS[id]||EVOS[id]).name;
 const PW={poisonDps:8,poisonMax:3,poisonTime:4,cloneEvery:15,cloneTime:6,ifnR:280,ifnTime:8,ifnLatchK:2.5,feverAt:3,feverSpeed:1.3,feverSlow:.7,feverDrain:1.2,
-  memNeed:40,memK:1.4,chainR:170,chainK:.5,chainMax:8,effK:.75,ifngLife:1.5,ifngK:1.3,guardAfter:.4,migDist:1.3,exhaustAt:10,exhaustK:.5,
+  memNeed:40,memK:1.4,rageK:.1,rageMax:5,rageTime:1.5,twinGap:.06,squadK:2,shockR:300,shockPush:700,sentR:110,sentCd:.5,
+  migDash:3,migDist:1.3,trailLife:1,trailW:10,exhaustAt:10,
   faslRange:110,faslArc:2.44};
 const has=id=>!!(S&&S.own&&S.own.has(id));
 // slash reach and arc: Fas ligand makes both bigger
 const slashR=()=>has('fasl')?PW.faslRange:P.slashRange,slashA=()=>has('fasl')?PW.faslArc:P.slashArc;
 const memK=k=>has('memory')&&(S.killsBy[k]||0)>=PW.memNeed?PW.memK:1;
-const maxDash=()=>has('migration')?2:1;
+const maxDash=()=>has('migration')?PW.migDash:1;
 const dashDist=()=>P.dashDist*(has('migration')?PW.migDist:1);
-const hurtK=()=>has('exhaustion')&&S.combo>=PW.exhaustAt?PW.exhaustK:1;
+// exhaustion resistance: at combo 10+ the T cell is unstoppable (no damage, and virions it touches die)
+const unstoppable=()=>has('exhaustion')&&S.combo>=PW.exhaustAt;
+const hurtK=()=>unstoppable()?0:1;
 // boosters: a new variant partly escapes the vaccine, so its strength drops when that variant first shows up,
 // and the stage's bubbles become booster bubbles that bring it back to full (as with real Delta and Omicron)
 const ESCAPE={alpha:1,delta:.6,omicron:.3};
-const VACCINE={hits:3,hitGap:.3,need:5,spikeDrop:5,dmgK:1.5,chargeK:1.5,life:14,firstWave:2,r:21,seek:95,latch:1.6,spikeHp:70,score:30};
+const VACCINE={hits:3,hitGap:.3,pickArm:.6,need:5,spikeDrop:5,dmgK:1.5,chargeK:1.5,life:14,firstWave:2,r:21,seek:95,latch:1.6,spikeHp:70,score:30};
 
 // ================= the final boss: Long COVID =================
 // One leading idea about Long COVID is that bits of virus hang on in hidden reservoirs and keep the body inflamed.
@@ -310,7 +313,7 @@ function startStage(i){
      organ:ORGAN_MAX,alv:[],graph:null,
      v:[],bub:[],bubWave:0,parts:[],splats:[],texts:[],slashes:[],streaks:[],allies:[],shots:[],nets:[],drops:[],
      charge:RUN.charge,frags:0,vax:RUN.vax,own:new Set([...(RUN.pows||[]),...(RUN.evos||[])]),killsBy:{...(RUN.killsBy||{})},
-     chains:[],zaps:[],clone:null,cloneNext:PW.cloneEvery,fever:false,feverUsed:0,boss:null,fog:[],
+     zaps:[],trails:[],rings:[],rage:0,rageT:0,twin:null,clone:null,cloneNext:PW.cloneEvery,fever:false,feverUsed:0,boss:null,fog:[],paused:false,gotEvos:[],
      combo:0,comboT:0,best:0,kills:0,score:0,shake:0,stop:0,flash:0,banner:null};
   for(const k of STAGES[i].variants)if(fresh(k))S.vax*=ESCAPE[k];
   S.vax0=S.vax;S.p.dch=maxDash();
@@ -321,7 +324,7 @@ function enterArea(i){
   const A=STAGE().areas[i];S.area=i;S.exitOpen=false;
   S.alv=A.targets.map(a=>({...a,state:'ok',hp:0,max:FACTORY.hp,burstT:0,cycle:FACTORY.cycle,flash:0,pulse:0,regrow:0,k:'alpha'}));
   S.graph=buildGraph(A);S.opens=openings(A,S.graph);S.seepT=rnd(.8,1.6);
-  S.bub=[];S.chains=[];S.zaps=[];S.streaks=[];S.splats=[];S.parts=[];S.slashes=[];S.texts=[];S.nets=[];S.shots=[];
+  S.bub=[];S.zaps=[];S.trails=[];S.rings=[];S.twin=null;S.p.trail=null;S.streaks=[];S.splats=[];S.parts=[];S.slashes=[];S.texts=[];S.nets=[];S.shots=[];
   for(const d of S.drops)d.t=Math.min(d.t,.01);       // fragments left behind are lost
   for(const a of S.allies)a.life=Math.min(a.life,.01);
   const p=S.p;p.x=A.start.x;p.y=A.start.y;p.vx=p.vy=0;
@@ -389,14 +392,15 @@ function bossStep(dt){
   // touching it hurts; you can dash through it
   const pd=Math.hypot(p.x-B.x,p.y-B.y),reach=P.r+B.r*.85;
   if(pd<reach&&p.dashT<=0){const a=Math.atan2(p.y-B.y,p.x-B.x);p.x=B.x+Math.cos(a)*(reach+2);p.y=B.y+Math.sin(a)*(reach+2);
-    if(p.inv<=0){p.hp-=BOSS.touchDmg*hurtK();p.lastHit=0;p.inv=P.iframes;p.vx+=Math.cos(a)*BOSS.touchPush;p.vy+=Math.sin(a)*BOSS.touchPush;S.shake=Math.max(S.shake,12);S.flash=.15;sfx('hurt')}}
+    if(unstoppable()){p.vx+=Math.cos(a)*BOSS.touchPush*dt*4;p.vy+=Math.sin(a)*BOSS.touchPush*dt*4}
+    else if(p.inv<=0){p.hp-=BOSS.touchDmg*hurtK();p.lastHit=0;p.inv=P.iframes;p.vx+=Math.cos(a)*BOSS.touchPush;p.vy+=Math.sin(a)*BOSS.touchPush;S.shake=Math.max(S.shake,12);S.flash=.15;sfx('hurt')}}
   // tendril lash: a warning line first, then a hit along it
   B.lashT-=dt;
   if(!B.lash&&B.lashT<=0){B.lash={x:B.x,y:B.y,a:Math.atan2(p.y-B.y,p.x-B.x)+rnd(-.12,.12),t:BOSS.lashTele,live:0,hit:false};B.lashT=BOSS.lashGap[B.phase]}
   if(B.lash){const L=B.lash;
     if(L.t>0){L.t-=dt;if(L.t<=0){L.live=BOSS.lashLive;S.shake=Math.max(S.shake,14);sfx('net')}}
     else{L.live-=dt;const ux=Math.cos(L.a),uy=Math.sin(L.a),rx=p.x-L.x,ry=p.y-L.y,along=rx*ux+ry*uy,side=-rx*uy+ry*ux;
-      if(!L.hit&&along>-P.r&&along<BOSS.lashLen&&Math.abs(side)<BOSS.lashW+P.r&&p.inv<=0&&p.dashT<=0){
+      if(!L.hit&&along>-P.r&&along<BOSS.lashLen&&Math.abs(side)<BOSS.lashW+P.r&&p.inv<=0&&p.dashT<=0&&!unstoppable()){
         L.hit=true;p.hp-=BOSS.lashDmg*hurtK();p.lastHit=0;p.inv=P.iframes;S.flash=.25;S.shake=Math.max(S.shake,20);sfx('hurt');
         const sg=side>0?1:-1;p.x+=-uy*sg*40;p.y+=ux*sg*40}
       if(L.live<=0)B.lash=null}}
@@ -529,7 +533,7 @@ function nextWave(){
 }
 
 // ================= input =================
-addEventListener('keydown',e=>{keys[e.code]=true;if(!S||!S.playing)return;
+addEventListener('keydown',e=>{keys[e.code]=true;if(!S||!S.playing||S.paused)return;
   if(e.code==='KeyJ'||e.code==='Space'){e.preventDefault();slash()}
   if(e.code==='ShiftLeft'||e.code==='ShiftRight'||e.code==='KeyK')dash();
   if(e.code==='KeyE'||e.code==='KeyL'||e.code==='KeyQ')callBackup()});
@@ -583,9 +587,10 @@ function aimFace(auto){
 }
 function slash(auto){
   if(!S||!S.playing)return;const p=S.p;if(p.slash>0||p.dashT>0)return;
-  aimFace(auto);p.slash=P.slashCd*(has('effector')?PW.effK:1);p.slashT=.14;
+  aimFace(auto);p.slash=P.slashCd;p.slashT=.14;
   sfx('swish');
   strike(p.x,p.y,p.face,false);
+  if(has('effector'))S.twin={t:PW.twinGap,face:p.face};
   // a clone copies the slash from where it is, at whatever is closest to it
   const c=S.clone;
   if(c){let f=p.face,bd=PW.cloneAim||260;for(const v of S.v){const d=Math.hypot(v.x-c.x,v.y-c.y);if(d<bd){bd=d;f=Math.atan2(v.y-c.y,v.x-c.x)}}
@@ -593,9 +598,9 @@ function slash(auto){
     if(bossUp()){const B=S.boss,d=Math.hypot(B.x-c.x,B.y-c.y)-B.r*.7;if(d<bd){bd=d;f=Math.atan2(B.y-c.y,B.x-c.x)}}
     c.face=f;strike(c.x,c.y,f,true)}
 }
-function strike(px,py,face,clone){
+function strike(px,py,face,clone,back){
   const p={x:px,y:py,face};
-  S.slashes.push({x:px,y:py,a:face,t:.14,clone});
+  S.slashes.push({x:px,y:py,a:face,t:.14,clone,back});
   let hit=0;
   for(const v of S.v){
     const dx=v.x-p.x,dy=v.y-p.y,d=Math.hypot(dx,dy);
@@ -634,6 +639,7 @@ function dash(auto){
   if(!auto){const mv=moveVec();if(mv.x||mv.y)p.face=Math.atan2(mv.y,mv.x);else aimFace(false)}
   p.dch--;if(p.dash<=0)p.dash=P.dashCd;p.dashT=P.dashTime;p.dashDir=p.face;p.inv=Math.max(p.inv,P.dashTime+.1);p.hitList=new Set();
   S.slashes.push({x:p.x,y:p.y,a:p.face,t:.18,dash:true});
+  if(has('migration')){p.trail={pts:[{x:p.x,y:p.y}],t:PW.trailLife,hit:new Set()};S.trails.push(p.trail)}
   sfx('dash');S.shake=Math.max(S.shake,6);
 }
 function addCharge(n){if(S.charge<BACKUP.need){S.charge=Math.min(BACKUP.need,S.charge+n*(1+(VACCINE.chargeK-1)*S.vax));if(S.charge>=BACKUP.need){S.texts.push({x:S.p.x,y:S.p.y-50,s:'Backup ready',t:1.2});sfx('ready')}}}
@@ -684,8 +690,14 @@ function yourFactoryKill(a){
   checkClone();
   if(has('interferon'))for(const c of S.alv)if(c!==a&&Math.hypot(c.x-a.x,c.y-a.y)<PW.ifnR){c.ifn=PW.ifnTime}
   if(has('interferon'))S.texts.push({x:a.x,y:a.y-72,s:'interferon alarm',t:1.1,good:true});
-  if(has('resident')&&!a.guard){a.guard=true;S.texts.push({x:a.x,y:a.y-72,s:'resident T cell on guard',t:1.2,good:true})}
-  if(has('serial'))S.chains.push({x:a.x,y:a.y,t:.06,d:1,dmg:P.slashDmg*dmgK()*PW.chainK});
+  if(has('resident')&&!a.guard){a.guard=true;a.sentCd=0;S.texts.push({x:a.x,y:a.y-72,s:'sentinel on guard',t:1.2,good:true})}
+  rampage();
+}
+// serial killer: rampage. every kill of yours resets the slash and the dash and stacks a burst of speed
+function rampage(){
+  if(!has('serial'))return;const p=S.p;p.slash=0;p.dch=maxDash();p.dash=0;
+  if(S.rage<PW.rageMax){S.rage++;if(S.rage===PW.rageMax)S.texts.push({x:p.x,y:p.y-46,s:'RAMPAGE',t:.9,good:true})}
+  S.rageT=PW.rageTime;
 }
 function checkClone(){
   if(!has('clonal')||S.combo<S.cloneNext)return;
@@ -702,7 +714,7 @@ function burst(a){
   for(let i=0;i<20;i++){const b=Math.random()*7;S.parts.push({x:a.x,y:a.y,vx:Math.cos(b)*300,vy:Math.sin(b)*300,r:rnd(3,7),t:.4,max:.4,c:'#c9f27a'})}
   S.texts.push({x:a.x,y:a.y-50,s:'burst',t:.9,bad:true});sfx('hurt');
   const p=S.p,d=Math.hypot(p.x-a.x,p.y-a.y);
-  if(d<FACTORY.blastR&&p.inv<=0&&p.dashT<=0){p.hp-=FACTORY.blastDmg*hurtK();p.lastHit=0;p.inv=P.iframes;S.flash=.2;const b=Math.atan2(p.y-a.y,p.x-a.x);p.vx+=Math.cos(b)*500;p.vy+=Math.sin(b)*500}
+  if(d<FACTORY.blastR&&p.inv<=0&&p.dashT<=0&&!unstoppable()){p.hp-=FACTORY.blastDmg*hurtK();p.lastHit=0;p.inv=P.iframes;S.flash=.2;const b=Math.atan2(p.y-a.y,p.x-a.x);p.vx+=Math.cos(b)*500;p.vy+=Math.sin(b)*500}
 }
 function damage(v,dmg,ang,kb){
   if(v.dead)return;
@@ -716,7 +728,8 @@ function kill(v,ang){
   S.combo++;S.comboT=COMBO_TIME;S.best=Math.max(S.best,S.combo);checkClone();
   S.killsBy[v.k]=(S.killsBy[v.k]||0)+1;
   if(has('memory')&&S.killsBy[v.k]===PW.memNeed){S.banner={text:`Memory · you remember ${V.name} and hit it harder`,t:2.2};sfx('ready')}
-  const dep=S._depth||0;if(has('serial')&&dep<PW.chainMax)S.chains.push({x:v.x,y:v.y,t:.06,d:dep+1,dmg:P.slashDmg*dmgK()*PW.chainK});
+  rampage();
+  if(has('exhaustion')&&S.combo===PW.exhaustAt)S.texts.push({x:S.p.x,y:S.p.y-60,s:'UNSTOPPABLE',t:1.1,good:true});
   const pts=Math.round(V.score*(1+Math.floor(S.combo/5)*.5));S.score+=pts;
   addCharge(V.charge);
   // splat: burst of droplets, a lasting stain, a hit pause and a shake that grow with the combo
@@ -741,16 +754,19 @@ function allyKill(v){
 function unlockedAllies(){return STAGES.slice(0,S.stage+1).map(s=>s.ally).filter(Boolean)}
 function callBackup(){
   if(!S||!S.playing||S.charge<BACKUP.need||S.trans>0)return;
-  S.charge=0;const life=BACKUP.time*(1+.3*S.vax)*(has('ifng')?PW.ifngLife:1),list=unlockedAllies(),gk=has('ifng')?PW.ifngK:1;
+  S.charge=0;const life=BACKUP.time*(1+.3*S.vax),list=unlockedAllies(),mult=has('ifng')?PW.squadK:1;
   // they come crashing in from the edges: a hero moment
   const entry=(i)=>{const side=(i+Math.floor(Math.random()*3))%3,x=side===0?-60:side===1?W+60:rnd(200,W-200),y=side===2?-60:rnd(150,H-150);return{x,y}};
   let i=0;
   for(const id of list){
-    const n=id==='neutrophil'?6:1;
+    const n=(id==='neutrophil'?6:1)*mult;
     for(let j=0;j<n;j++,i++){const e=entry(i),tx=rnd(300,W-300),ty=rnd(200,H-200),a=Math.atan2(ty-e.y,tx-e.x);
-      S.allies.push({id,x:e.x,y:e.y,vx:Math.cos(a)*1100,vy:Math.sin(a)*1100,in:.4,life:life+rnd(0,.3),max:life,r:{macrophage:44*gk,neutrophil:14,bcell:26,nk:24}[id],cd:0,eat:0,goal:null,fuse:rnd(1.6,2.6)})}
+      S.allies.push({id,x:e.x,y:e.y,vx:Math.cos(a)*1100,vy:Math.sin(a)*1100,in:.4,life:life+rnd(0,.3),max:life,r:{macrophage:44,neutrophil:14,bcell:26,nk:24}[id],cd:0,eat:0,goal:null,fuse:rnd(1.6,2.6)})}
   }
-  S.banner={text:'BACKUP: '+list.map(id=>ALLIES[id].name).join(' · '),t:2};
+  // IFN-γ: double squad, and they land with a shockwave that blasts virus away from you
+  if(mult>1){const p=S.p;S.rings.push({x:p.x,y:p.y,t:.45,max:.45,r:PW.shockR});
+    for(const v of S.v){const d=Math.hypot(v.x-p.x,v.y-p.y);if(d<PW.shockR)damage(v,P.slashDmg*dmgK(),Math.atan2(v.y-p.y,v.x-p.x),PW.shockPush)}}
+  S.banner={text:(mult>1?'DOUBLE SQUAD: ':'BACKUP: ')+list.map(id=>ALLIES[id].name).join(' · '),t:2};
   S.flash=.5;S.shake=Math.max(S.shake,22);sfx('call');
 }
 function stepAllies(dt){
@@ -771,7 +787,7 @@ function stepAllies(dt){
       if(!a.goal||a.goal.dead)a.goal=nearestFree(a.x+rnd(-200,200),a.y+rnd(-200,200));
       if(a.goal){tx=a.goal.x;ty=a.goal.y}sp=380;a.fuse-=dt;
       if(a.fuse<=0||(a.goal&&Math.hypot(a.goal.x-a.x,a.goal.y-a.y)<26)){
-        const gk=has('ifng')?PW.ifngK:1,kr=70*(1+.2*S.vax)*gk,tr=150*(1+.2*S.vax)*gk;
+        const kr=70*(1+.2*S.vax),tr=150*(1+.2*S.vax);
         for(const v of S.v){const d=Math.hypot(v.x-a.x,v.y-a.y);if(d<kr)allyKill(v);else if(d<tr){v.trap=3;v.latch=null}}
         S.nets.push({x:a.x,y:a.y,r:tr,t:3,seed:Math.random()*7});a.life=0;S.shake=Math.max(S.shake,8);sfx('net');
       }
@@ -779,13 +795,13 @@ function stepAllies(dt){
       // stays near you and fires antibodies at virions that aren't coated yet
       const ang=S.t*.8+a.max;tx=p.x+Math.cos(ang)*90;ty=p.y+Math.sin(ang)*90;sp=280;
       if(a.cd<=0){let b=null,bd=520;for(const v of S.v){if(v.dead||v.tagged)continue;const d=Math.hypot(v.x-a.x,v.y-a.y);if(d<bd){bd=d;b=v}}
-        if(b){const g=Math.atan2(b.y-a.y,b.x-a.x);S.shots.push({x:a.x,y:a.y,vx:Math.cos(g)*720,vy:Math.sin(g)*720,t:.9,a:g});a.cd=.16/(has('ifng')?1.5:1);sfx('shot')}}
+        if(b){const g=Math.atan2(b.y-a.y,b.x-a.x);S.shots.push({x:a.x,y:a.y,vx:Math.cos(g)*720,vy:Math.sin(g)*720,t:.9,a:g});a.cd=.16;sfx('shot')}}
     }else if(a.id==='nk'){
       // hunts infected cells first; with none left it goes for virions latched onto cells, then any virion
       let f=null,fd=1e9;for(const c of S.alv)if(c.state==='infected'){const d=Math.hypot(c.x-a.x,c.y-a.y);if(d<fd){fd=d;f=c}}
       sp=290;
-      if(f){tx=f.x;ty=f.y;if(fd<a.r+FACTORY.r+6){hitFactory(f,80*dmgK()*(has('ifng')?1.5:1)*dt,0,true);a.zap=(a.zap||0)+dt;if(Math.random()<dt*20)S.parts.push({x:f.x+rnd(-30,30),y:f.y+rnd(-30,30),vx:0,vy:-60,r:3,t:.3,max:.3,c:'#e0b3ff'})}}
-      else if(bossUp()){const B=S.boss;tx=B.x;ty=B.y;if(Math.hypot(B.x-a.x,B.y-a.y)<a.r+B.r+6)hitBoss(40*dmgK()*(has('ifng')?1.5:1)*dt,0,'ally')}
+      if(f){tx=f.x;ty=f.y;if(fd<a.r+FACTORY.r+6){hitFactory(f,80*dmgK()*dt,0,true);a.zap=(a.zap||0)+dt;if(Math.random()<dt*20)S.parts.push({x:f.x+rnd(-30,30),y:f.y+rnd(-30,30),vx:0,vy:-60,r:3,t:.3,max:.3,c:'#e0b3ff'})}}
+      else if(bossUp()){const B=S.boss;tx=B.x;ty=B.y;if(Math.hypot(B.x-a.x,B.y-a.y)<a.r+B.r+6)hitBoss(40*dmgK()*dt,0,'ally')}
       else{let v=null,vd=1e9;for(const w of S.v){if(w.dead)continue;const d=Math.hypot(w.x-a.x,w.y-a.y)*(w.latch?.4:1);if(d<vd){vd=d;v=w}}
         if(v){tx=v.x;ty=v.y;if(Math.hypot(v.x-a.x,v.y-a.y)<a.r+v.r)allyKill(v)}}
     }
@@ -843,13 +859,14 @@ function step(dt){
   p.lastHit+=dt;if(p.lastHit>P.regenDelay)p.hp=Math.min(P.hp,p.hp+P.regen*dt);p.slash=Math.max(0,p.slash-dt);p.slashT=Math.max(0,p.slashT-dt);if(p.dch<maxDash()){p.dash-=dt;if(p.dash<=0){p.dch++;p.dash=p.dch<maxDash()?P.dashCd:0}}p.inv=Math.max(0,p.inv-dt);
   if(p.dashT>0){
     p.dashT-=dt;const s=dashDist()/P.dashTime;p.x+=Math.cos(p.dashDir)*s*dt;p.y+=Math.sin(p.dashDir)*s*dt;
+    if(p.trail){p.trail.pts.push({x:p.x,y:p.y});if(p.dashT<=0)p.trail=null}
     for(const v of S.v){if(!p.hitList.has(v)&&Math.hypot(v.x-p.x,v.y-p.y)<P.r+v.r+14){p.hitList.add(v);damage(v,P.dashDmg*dmgK(),p.dashDir,360)}}
     for(const a of S.alv){if((a.state==='infected'||a.state==='spike')&&!p.hitList.has(a)&&Math.hypot(a.x-p.x,a.y-p.y)<P.r+FACTORY.r+10){p.hitList.add(a);if(a.state==='spike')hitSpike(a,P.dashDmg*dmgK());else hitFactory(a,P.dashDmg*dmgK(),p.dashDir,false)}}
     for(const b of S.bub){if(Math.hypot(b.x-p.x,b.y-p.y)<P.r+VACCINE.r+14)hitBubble(b)}
     if(bossUp()&&!p.hitList.has(S.boss)&&Math.hypot(S.boss.x-p.x,S.boss.y-p.y)<P.r+S.boss.r+10){p.hitList.add(S.boss);hitBoss(P.dashDmg*dmgK(),p.dashDir,'you')}
     if(Math.random()<.8)S.parts.push({x:p.x,y:p.y,vx:0,vy:0,r:P.r*.8,t:.2,max:.2,c:'rgba(150,255,170,.5)'});
   }else{
-    const mv=moveVec(),spd=P.speed*(S.fever?PW.feverSpeed:1)*auraK();p.vx+=(mv.x*spd-p.vx)*Math.min(1,dt*14);p.vy+=(mv.y*spd-p.vy)*Math.min(1,dt*14);
+    const mv=moveVec(),spd=P.speed*(S.fever?PW.feverSpeed:1)*auraK()*(1+PW.rageK*S.rage);p.vx+=(mv.x*spd-p.vx)*Math.min(1,dt*14);p.vy+=(mv.y*spd-p.vy)*Math.min(1,dt*14);
     const fl=flowAt(p.x,p.y),m=mouth(),md=Math.hypot(p.x-m.x,p.y-m.y);
     // at the mouth the flow rushes in: it blows the T cell deeper, so it can't just wait there for the next puff
     if(r>0&&md<R.gustR){const k=R.gust*Math.min(1,r)*(1-md/R.gustR)/P.playerK;fl.x+=m.ux*k;fl.y+=m.uy*k}
@@ -870,11 +887,6 @@ function step(dt){
     if(v.latch){
       const a=v.latch;
       if(a.state!=='ok'){v.latch=null}
-      else if(a.guard&&v.latchMax-v.latchT>PW.guardAfter){
-        // a resident T cell guards this cell: it knocks the virion off, but leaves the kill to you
-        v.latch=null;const g=Math.atan2(v.y-a.y,v.x-a.x);v.vx=Math.cos(g)*320;v.vy=Math.sin(g)*320;v.born=.6;
-        S.texts.push({x:a.x,y:a.y-46,s:'guarded',t:.7,good:true});
-      }
       else{
         v.latchT-=dt;const b=v.latchA+Math.sin(S.t*18+v.wob)*.08,rr=30-12*(1-v.latchT/v.latchMax);
         v.x=a.x+Math.cos(b)*rr;v.y=a.y+Math.sin(b)*rr;v.vx=v.vy=0;
@@ -913,6 +925,7 @@ function step(dt){
     }
     v.x=Math.max(-25,Math.min(W+25,v.x));v.y=Math.max(-25,Math.min(H+25,v.y));
     const dp=Math.hypot(p.x-v.x,p.y-v.y);
+    if(dp<P.r+v.r&&unstoppable()){kill(v,Math.atan2(v.y-p.y,v.x-p.x));continue}
     if(dp<P.r+v.r&&p.inv<=0&&p.dashT<=0){p.hp-=V.touchDmg*hurtK();p.lastHit=0;p.inv=P.iframes;S.shake=Math.max(S.shake,10);S.flash=.15;sfx('hurt');const a=Math.atan2(v.y-p.y,v.x-p.x);v.vx+=Math.cos(a)*300;v.vy+=Math.sin(a)*300}
     // coated in antibodies, a virion can't get into a cell any more
     if(!v.born&&!v.tagged)for(const a of S.alv){if(a.state==='ok'&&Math.hypot(a.x-v.x,a.y-v.y)<40+v.r){
@@ -949,11 +962,22 @@ function step(dt){
     for(const a of S.alv){if(a.state!=='infected'||!(a.psnT>0))continue;a.psnT-=dt;if(Math.random()<dt*10)S.parts.push({x:a.x+rnd(-30,30),y:a.y+rnd(-30,30),vx:0,vy:-50,r:3,t:.5,max:.5,c:'#9dff6a'});
       hitFactory(a,PW.poisonDps*a.psn*dt,0,false,true);if(a.psnT<=0)a.psn=0}
   }
-  // serial killer: each kill jumps to the nearest virion
-  for(const c of S.chains){c.t-=dt;if(c.t>0)continue;c.done=true;let b=null,bd=PW.chainR;
-    for(const v of S.v){if(v.dead)continue;const d=Math.hypot(v.x-c.x,v.y-c.y);if(d<bd){bd=d;b=v}}
-    if(b){S.zaps.push({x1:c.x,y1:c.y,x2:b.x,y2:b.y,t:.18});S._depth=c.d;damage(b,c.dmg,Math.atan2(b.y-c.y,b.x-c.x),140);S._depth=0}}
-  S.chains=S.chains.filter(c=>!c.done);for(const z of S.zaps)z.t-=dt;S.zaps=S.zaps.filter(z=>z.t>0);
+  // rampage wears off when the kills stop
+  if(S.rageT>0){S.rageT-=dt;if(S.rageT<=0)S.rage=0;else if(Math.random()<dt*30)S.parts.push({x:p.x,y:p.y,vx:0,vy:0,r:P.r*.9,t:.16,max:.16,c:'rgba(126,231,135,.5)'})}
+  // twin strike: the backhand comes a moment after the forehand
+  if(S.twin){S.twin.t-=dt;if(S.twin.t<=0){const f=S.twin.face;S.twin=null;strike(p.x,p.y,f,false,true);sfx('swish')}}
+  // tissue-resident memory: each sentinel cuts down the nearest virion in reach, ones latching onto its cell first
+  for(const a of S.alv){if(!a.guard||a.state==='infected')continue;a.sentCd=(a.sentCd||0)-dt;if(a.sentCd>0)continue;
+    let b=null,bd=PW.sentR;for(const v of S.v){if(v.dead)continue;const d=Math.hypot(v.x-a.x,v.y-a.y)*(v.latch===a?.3:1);if(d<bd){bd=d;b=v}}
+    if(b){a.sentCd=PW.sentCd;const g=S.t*2+a.x,sx=a.x+Math.cos(g)*(FACTORY.r+2),sy=a.y+Math.sin(g)*(FACTORY.r+2);S.zaps.push({x1:sx,y1:sy,x2:b.x,y2:b.y,t:.18});allyKill(b);sfx('swish')}}
+  for(const z of S.zaps)z.t-=dt;S.zaps=S.zaps.filter(z=>z.t>0);
+  // migration: razor trails cut each virion that touches them, once per trail
+  for(const tr of S.trails){tr.t-=dt;if(tr.t<=0)continue;
+    for(const v of S.v){if(v.dead||tr.hit.has(v))continue;
+      for(let i=1;i<tr.pts.length;i++){const a=tr.pts[i-1],b=tr.pts[i],dx=b.x-a.x,dy=b.y-a.y,L2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((v.x-a.x)*dx+(v.y-a.y)*dy)/L2));
+        if(Math.hypot(v.x-a.x-dx*t,v.y-a.y-dy*t)<v.r+PW.trailW){tr.hit.add(v);damage(v,P.dashDmg*dmgK(),Math.atan2(dy,dx)+Math.PI/2,160);break}}}}
+  S.trails=S.trails.filter(tr=>tr.t>0);
+  for(const g of S.rings)g.t-=dt;S.rings=S.rings.filter(g=>g.t>0);
   // factories count down to their next burst; dead cells regrow
   for(const a of S.alv){a.flash=Math.max(0,a.flash-dt);if(a.ifn>0)a.ifn-=dt;
     if(a.state==='dead'){a.regrow-=dt;if(a.regrow<=0){a.state='ok';S.texts.push({x:a.x,y:a.y-46,s:'healed',t:1});for(let i=0;i<14;i++){const b=Math.random()*7;S.parts.push({x:a.x,y:a.y,vx:Math.cos(b)*160,vy:Math.sin(b)*160,r:3,t:.5,max:.5,c:'#ffc2cf'})}}}
@@ -964,7 +988,7 @@ function step(dt){
   for(const d of S.drops){d.t-=dt;d.spin+=dt*2;const dx=p.x-d.x,dy=p.y-d.y,dd=Math.hypot(dx,dy)||1;
     if(dd<110){d.vx+=dx/dd*900*dt;d.vy+=dy/dd*900*dt}d.vx*=.92;d.vy*=.92;d.x+=d.vx*dt;d.y+=d.vy*dt;
     if(dd<P.r+16&&S.vax<1){d.t=0;S.frags++;sfx('frag');S.texts.push({x:p.x,y:p.y-40,s:`spike fragment ${S.frags}/${VACCINE.need}`,t:.9});
-      if(S.frags>=VACCINE.need){const boost=S.vax>0;S.vax=1;S.frags=0;S.banner={text:boost?`Boosted · your cells know ${STAGE().variants.map(k=>VARS[k].name).join(' and ')} now`:'Vaccinated · your cells know COVID now and hit harder',t:2.4};S.flash=.45;S.shake=Math.max(S.shake,16);sfx('call')}}}
+      if(S.frags>=VACCINE.need){const boost=S.vax>0;S.vax=1;S.frags=0;S.banner={text:boost?`Boosted · your cells know ${STAGE().variants.map(k=>VARS[k].name).join(' and ')} now`:'Vaccinated · your cells know COVID now and hit harder',t:2.4};S.flash=.45;S.shake=Math.max(S.shake,16);sfx('call');vaxPick(boost)}}}
   S.drops=S.drops.filter(d=>d.t>0);
   // streaks that show the current, and the rush at the mouth while the flow pushes in
   if(r>0&&Math.random()<dt*30){const m=mouth(),o=(Math.random()-.5)*m.w*.8;S.streaks.push({x:m.x-m.uy*o,y:m.y+m.ux*o,t:.7,gust:1})}
@@ -1001,18 +1025,10 @@ function showCard(i){
   show('cardScr');$('cGo').onclick=()=>{ensureAudio();show(null);startStage(i)};
   $('cGo').focus();
 }
-// after a stage: choose a power-up, then (fully vaccinated) an evolution, from everything you don't have yet
-function showPick(next){
-  const pend=RUN.pending;
-  if(!pend||(!pend.pow&&!pend.evo)){RUN.pending=null;runStore.set(RUN);showCard(next);return}
-  const kind=pend.pow?'pow':'evo',pool=kind==='pow'?POWERS:EVOS,owned=kind==='pow'?RUN.pows:RUN.evos;
-  const opts=Object.keys(pool).filter(k=>!owned.includes(k));
-  if(!opts.length){pend[kind]=false;showPick(next);return}
-  const prev=STAGES[next-1];
-  $('pDate').textContent=kind==='pow'?`After the ${prev.name.toLowerCase()}`:'Your vaccine trained your T cell';
-  $('pTitle').textContent=kind==='pow'?'Choose a power-up':'Choose an evolution';
-  $('pText').textContent=kind==='pow'?'It lasts for the rest of the campaign.'+(pend.evo?' You finished fully vaccinated, so an evolution comes next.':''):'Evolutions make your T cell itself stronger. It lasts for the rest of the campaign.';
-  const kit=[...RUN.pows,...RUN.evos].map(PICKNAME);
+// the pick screen: one button per option; arm>0 holds the buttons back a moment, so a key or click meant for the fight can't pick
+function fillPick(pool,opts,date,title,text,onPick,arm){
+  $('pDate').textContent=date;$('pTitle').textContent=title;$('pText').textContent=text;
+  const kit=[...RUN.pows,...RUN.evos,...(S&&S.playing?S.gotEvos:[])].map(PICKNAME);
   $('pHave').textContent=kit.length?'Your T cell has: '+kit.join(' · '):'';
   const box=$('pOpts');box.textContent='';
   for(const id of opts){
@@ -1020,10 +1036,38 @@ function showPick(next){
     const n=document.createElement('b');n.textContent=d.name;b.appendChild(n);
     b.appendChild(document.createTextNode(d.does));
     const bio=document.createElement('span');bio.className='bio';bio.textContent=d.bio;b.appendChild(bio);
-    b.onclick=()=>{ensureAudio();owned.push(id);pend[kind]=false;runStore.set(RUN);showPick(next)};
+    b.onclick=()=>{ensureAudio();onPick(id)};
+    if(arm)b.disabled=true;
     box.appendChild(b);
   }
-  show('pickScr');box.firstChild.focus();
+  show('pickScr');
+  if(arm)setTimeout(()=>{for(const b of box.children)b.disabled=false;box.firstChild.focus({preventScroll:true})},arm*1000);
+  else box.firstChild.focus({preventScroll:true});
+}
+// after a stage: choose a power-up from everything you don't have yet
+function showPick(next){
+  const pend=RUN.pending;
+  if(!pend||(!pend.pow&&!pend.evo)){RUN.pending=null;runStore.set(RUN);showCard(next);return}
+  const kind=pend.pow?'pow':'evo',pool=kind==='pow'?POWERS:EVOS,owned=kind==='pow'?RUN.pows:RUN.evos;
+  const opts=Object.keys(pool).filter(k=>!owned.includes(k));
+  if(!opts.length){pend[kind]=false;showPick(next);return}
+  const prev=STAGES[next-1];
+  fillPick(pool,opts,kind==='pow'?`After the ${prev.name.toLowerCase()}`:'Your vaccine trained your T cell',kind==='pow'?'Choose a power-up':'Choose an evolution',
+    kind==='pow'?'It lasts for the rest of the campaign.':'Evolutions make your T cell itself stronger. It lasts for the rest of the campaign.',
+    id=>{owned.push(id);pend[kind]=false;runStore.set(RUN);showPick(next)},0);
+}
+// grabbing the last spike fragment: the fight pauses and you choose an evolution on the spot
+// (it's yours once you clear the stage; failing it retries the stage from how you started it)
+function vaxPick(boost){
+  const opts=Object.keys(EVOS).filter(k=>!RUN.evos.includes(k)&&!S.gotEvos.includes(k));if(!opts.length)return;
+  S.paused=true;touch.slashHeld=false;for(const k in keys)keys[k]=false;
+  fillPick(EVOS,opts,boost?'Boosted':'Vaccinated','Choose an evolution',
+    'Your vaccine trained your T cell. The fight is paused. Clear this stage to keep it for the campaign.',
+    chooseEvo,VACCINE.pickArm);
+}
+function chooseEvo(id){
+  if(!S||!S.paused)return;S.gotEvos.push(id);S.own.add(id);if(id==='migration')S.p.dch=maxDash();
+  show(null);S.paused=false;S.banner={text:`${EVOS[id].name} · ${EVOS[id].does}`,t:2.4};
 }
 function stageEnd(won,why){
   if(!S.playing)return;S.playing=false;S.over=true;S.won=won;touch.slashHeld=false;
@@ -1033,7 +1077,8 @@ function stageEnd(won,why){
   if(won){
     RUN.score+=S.score;RUN.kills+=S.kills;RUN.charge=S.charge;RUN.vax=S.vax;RUN.killsBy={...S.killsBy};
     // picks before the next stage (none after the final boss)
-    if(i<STAGES.length-1)RUN.pending={pow:true,evo:S.vax>=1};
+    RUN.evos=[...RUN.evos,...S.gotEvos.filter(k=>!RUN.evos.includes(k))];
+    if(i<STAGES.length-1)RUN.pending={pow:true};
     for(const k of st.variants)if(fresh(k))RUN.seen.push(k);
     const last=i===STAGES.length-1;store.set(last?0:i+1);runStore.set(last?newRun():RUN);
     if(last){
@@ -1044,7 +1089,7 @@ function stageEnd(won,why){
       $('endDate').textContent='Not this time';$('endTitle').textContent=`${st.name} cleared`;
       $('endText').textContent=`Every wave in the ${st.name.toLowerCase()} is dead and the ${st.organ.toLowerCase()} ${st.organ.endsWith('s')?'are':'is'} still working. COVID isn't done. Neither are you.`;
       $('endStats').innerHTML+=`<span>Campaign score</span><b>${RUN.score}</b>`;
-      $('endGo').textContent=RUN.pending&&RUN.pending.evo?'Choose a power-up and an evolution':'Choose a power-up';$('endGo').onclick=()=>showPick(i+1);
+      $('endGo').textContent='Choose a power-up';$('endGo').onclick=()=>showPick(i+1);
     }
   }else{
     $('endDate').textContent=st.date+', again';$('endTitle').textContent='Lockdown extended';
@@ -1151,7 +1196,9 @@ function draw(){
       }
     }
     if(a.ifn>0&&a.state==='ok'){cx.strokeStyle=`rgba(165,243,208,${.25+.35*Math.min(1,a.ifn/2)})`;cx.lineWidth=3;cx.setLineDash([6,6]);cx.beginPath();cx.arc(a.x,a.y,FACTORY.r+4,0,7);cx.stroke();cx.setLineDash([])}
-    if(a.guard){const g=S.t*2+a.x;cx.fillStyle='#b9ffc4';cx.beginPath();cx.arc(a.x+Math.cos(g)*(FACTORY.r+2),a.y+Math.sin(g)*(FACTORY.r+2),7,0,7);cx.fill();cx.fillStyle='#2f8a3a';cx.beginPath();cx.arc(a.x+Math.cos(g)*(FACTORY.r+2),a.y+Math.sin(g)*(FACTORY.r+2),3.5,0,7);cx.fill()}
+    if(a.guard){const g=S.t*2+a.x,sx=a.x+Math.cos(g)*(FACTORY.r+2),sy=a.y+Math.sin(g)*(FACTORY.r+2);
+      cx.strokeStyle='rgba(185,255,196,.45)';cx.lineWidth=2;cx.beginPath();cx.arc(a.x,a.y,PW.sentR,0,7);cx.setLineDash([4,10]);cx.stroke();cx.setLineDash([]);
+      cx.fillStyle='#b9ffc4';cx.beginPath();cx.arc(sx,sy,10,0,7);cx.fill();cx.fillStyle='#2f8a3a';cx.beginPath();cx.arc(sx,sy,5,0,7);cx.fill()}
     if(inf&&a.psnT>0){cx.strokeStyle='rgba(157,255,106,.6)';cx.lineWidth=2+a.psn;cx.beginPath();cx.arc(a.x,a.y,FACTORY.r-4,0,7);cx.stroke()}
     if(spk){
       // spike proteins sticking out all round, and a soft glow so it reads as "come and get me"
@@ -1212,10 +1259,18 @@ function draw(){
   for(const s of S.slashes){
     const k=s.t/(s.dash?.18:.14),c=S.vax>=1?'155,231,255':'230,255,235';
     if(s.dash){cx.strokeStyle=`rgba(180,255,190,${k})`;cx.lineWidth=30*k;cx.beginPath();cx.moveTo(s.x,s.y);cx.lineTo(s.x+Math.cos(s.a)*dashDist(),s.y+Math.sin(s.a)*dashDist());cx.stroke()}
-    else{cx.strokeStyle=`rgba(${c},${k})`;cx.lineWidth=14*k+2;cx.beginPath();cx.arc(s.x,s.y,slashR()*.85,s.a-slashA()/2*(1.2-k*.2),s.a+slashA()/2*(1.2-k*.2));cx.stroke()}
+    else{cx.strokeStyle=s.back?`rgba(255,240,170,${k})`:`rgba(${c},${k})`;cx.lineWidth=14*k+2;cx.beginPath();cx.arc(s.x,s.y,slashR()*(s.back?.7:.85),s.a-slashA()/2*(1.2-k*.2),s.a+slashA()/2*(1.2-k*.2));cx.stroke()}
   }
-  // serial killer jumps
-  for(const z of S.zaps){cx.strokeStyle=`rgba(220,255,230,${z.t/.18})`;cx.lineWidth=3;cx.beginPath();cx.moveTo(z.x1,z.y1);const mx=(z.x1+z.x2)/2+rnd(-10,10),my=(z.y1+z.y2)/2+rnd(-10,10);cx.lineTo(mx,my);cx.lineTo(z.x2,z.y2);cx.stroke()}
+  // sentinel cuts: a quick line from the sentinel and a slash mark across what it killed
+  for(const z of S.zaps){const k=z.t/.18,g=Math.atan2(z.y2-z.y1,z.x2-z.x1)+Math.PI/4;cx.strokeStyle=`rgba(185,255,196,${k*.8})`;cx.lineWidth=4;cx.beginPath();cx.moveTo(z.x1,z.y1);cx.lineTo(z.x2,z.y2);cx.stroke();
+    cx.strokeStyle=`rgba(255,255,255,${k})`;cx.lineWidth=6;cx.beginPath();cx.moveTo(z.x2-Math.cos(g)*24,z.y2-Math.sin(g)*24);cx.lineTo(z.x2+Math.cos(g)*24,z.y2+Math.sin(g)*24);cx.stroke()}
+  // razor trails
+  cx.lineCap='round';cx.lineJoin='round';
+  for(const tr of S.trails){if(tr.pts.length<2)continue;const k=tr.t/PW.trailLife;
+    for(const [w,c] of [[PW.trailW*2.2,`rgba(126,231,135,${.25*k})`],[5,`rgba(235,255,240,${.9*k})`]]){cx.strokeStyle=c;cx.lineWidth=w;cx.beginPath();cx.moveTo(tr.pts[0].x,tr.pts[0].y);for(const q of tr.pts)cx.lineTo(q.x,q.y);cx.stroke()}}
+  cx.lineJoin='miter';
+  // the double squad's shockwave
+  for(const g of S.rings){const k=1-g.t/g.max;cx.strokeStyle=`rgba(191,232,255,${(1-k)*.9})`;cx.lineWidth=10*(1-k)+2;cx.beginPath();cx.arc(g.x,g.y,g.r*k,0,7);cx.stroke()}
   // particles
   for(const q of S.parts){cx.globalAlpha=Math.max(0,q.t/q.max);cx.fillStyle=q.c;cx.beginPath();cx.arc(q.x,q.y,q.r,0,7);cx.fill()}cx.globalAlpha=1;
   // player: killer T cell (glows blue once vaccinated)
@@ -1229,7 +1284,10 @@ function draw(){
   // your clone: a paler copy of you
   if(S.clone){const c=S.clone;cx.globalAlpha=Math.min(1,c.t*2)*.75;cx.fillStyle='#d9ffe0';cx.beginPath();cx.arc(c.x,c.y,P.r*.85,0,7);cx.fill();
     cx.fillStyle='#4fae5b';cx.beginPath();cx.arc(c.x-Math.cos(c.face)*3,c.y-Math.sin(c.face)*3,P.r*.45,0,7);cx.fill();cx.globalAlpha=1}
-  if(hurtK()<1){cx.strokeStyle=`rgba(255,209,102,${.45+.2*Math.sin(S.t*6)})`;cx.lineWidth=3;cx.beginPath();cx.arc(p.x,p.y,P.r+12,0,7);cx.stroke()}
+  // unstoppable: a gold glow; rampage: a green ring that thickens with each stack
+  if(unstoppable()){const g=.5+.2*Math.sin(S.t*10);cx.fillStyle=`rgba(255,209,102,${.22*g})`;cx.beginPath();cx.arc(p.x,p.y,P.r+18,0,7);cx.fill();
+    cx.strokeStyle=`rgba(255,209,102,${.6+.3*g})`;cx.lineWidth=4;cx.beginPath();cx.arc(p.x,p.y,P.r+12,0,7);cx.stroke()}
+  if(S.rage>0){cx.strokeStyle=`rgba(126,231,135,${.3+.1*S.rage})`;cx.lineWidth=1.5+S.rage;cx.beginPath();cx.arc(p.x,p.y,P.r+5,0,7);cx.stroke()}
   // arrow toward the way on
   if(S.exitOpen&&A.exit){
     const e=A.exit,a=Math.atan2(e.y-p.y,e.x-p.x),bob=6*Math.sin(S.t*8),d=P.r+34+bob,ax=p.x+Math.cos(a)*d,ay=p.y+Math.sin(a)*d;
@@ -1319,13 +1377,13 @@ function hud(){
 }
 function frame(now){
   const dt=Math.min(.033,(now-last)/1000||0);last=now;
-  if(S&&S.playing)step(dt);
+  if(S&&S.playing&&!S.paused)step(dt);
   draw();
   requestAnimationFrame(frame);
 }
 refreshStart();resize();requestAnimationFrame(frame);
 // test hook: lets automated playtests drive the game
-window.__fc={hitBoss,BOSS,get bossUp(){return bossUp()},auraK,showPick,POWERS,EVOS,slashR,slashA,strike,get S(){return S},get RUN(){return RUN},set RUN(r){RUN=r},stageEnd,showCard,step,popBubble,hitBubble,openings,routeTo,hitSpike,enterArea,slash,dash,callBackup,startStage,keys,mouse,touch,STAGES,VARS,flowAt,mouth,rv};
+window.__fc={chooseEvo,vaxPick,unstoppable,PW,BACKUP,hitBoss,BOSS,get bossUp(){return bossUp()},auraK,showPick,POWERS,EVOS,slashR,slashA,strike,get S(){return S},get RUN(){return RUN},set RUN(r){RUN=r},stageEnd,showCard,step,popBubble,hitBubble,openings,routeTo,hitSpike,enterArea,slash,dash,callBackup,startStage,keys,mouse,touch,STAGES,VARS,flowAt,mouth,rv};
 })();
 </script>
 </body>

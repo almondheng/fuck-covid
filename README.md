@@ -12,11 +12,11 @@ Five stages run through the pandemic, each with a story card dated from late 202
 
 Each area has 2 waves. When an area is clear, a passage opens and you walk into the next one. Virions come in through the tube openings at the edge of the screen (in the kidney tubule, its far end too). Each puff picks one at random, on the organ's rhythm, then splits into groups that go down different branches. Between puffs, a virion or two seeps in through any opening, so there's no safe spot to wait at. They can't swim: they ride the organ's current and home in on healthy cells. A virion that reaches a cell latches on and takes a moment to get in, so slash it off in time and the cell is saved. Otherwise the cell becomes a factory that bursts out more virus until your T cell kills it. A killed cell regrows after 15 seconds. The virus gets tougher every 2 waves.
 
-**Backup.** Kills charge the backup bar. When it's full, call in every backup cell you've unlocked. Each stage adds one: a macrophage that engulfs virus, neutrophils that throw nets, a B cell that fires antibodies (tagged virions are slowed and can't latch on), and an NK cell that kills infected factories.
+**Backup.** Kills charge the backup bar. When it's full, call in every backup cell you've unlocked, for 6 seconds (about 8 once vaccinated). Each stage adds one: a macrophage that engulfs virus, neutrophils that throw nets, a B cell that fires antibodies (tagged virions are slowed and can't latch on), and an NK cell that kills infected factories.
 
 **Vaccine.** From wave 2, a vaccine bubble (an mRNA bubble) drifts in with a puff. Don't hit it: it cracks with each hit and pops on the 3rd. If it reaches a cell, that cell shows spike proteins but makes no virus. Kill that spike cell and grab its spike fragments to be vaccinated for the rest of the stage: you hit harder, backup charges faster and lasts longer, and virions are outlined. Pop the bubble and it's wasted, and another comes with a later wave.
 
-**Power-ups and evolutions.** After each stage you clear (except the brain), choose any power-up you don't have yet. Finish a stage fully vaccinated and you also choose an evolution you don't have, which makes your T cell itself stronger. Each lasts for the rest of the campaign.
+**Power-ups and evolutions.** After each stage you clear (except the brain), choose any power-up you don't have yet. The moment you grab the last spike fragment and get vaccinated or boosted, the fight pauses and you choose an evolution you don't have, which makes your T cell itself stronger. Clear that stage to keep it. Each lasts for the rest of the campaign.
 
 | Power-up | What it does |
 |---|---|
@@ -27,14 +27,14 @@ Each area has 2 waves. When an area is clear, a passage opens and you walk into 
 | Memory T cells | Once you've killed 40 of a variant, you hit it 40% harder for the rest of the campaign. Against Long COVID, once you've killed 40 of every variant. |
 | Fas ligand | Your slash reaches 110 px instead of 85, and sweeps 140° instead of 105°. |
 
-| Evolution | What it does | Best with |
-|---|---|---|
-| Serial killer | Every kill jumps to the nearest virion for half damage, and can chain on. | Perforin, Clonal expansion, Exhaustion resistance |
-| Effector memory | Slashes come 25% faster. | Perforin, Clonal expansion |
-| IFN-γ | Backup lasts 50% longer and every backup cell is stronger. | Backup cells |
-| Tissue-resident memory | A factory you kill leaves a resident T cell that knocks virions off that cell. | Interferon |
-| Migration | Two dash charges, and each dash goes 30% further. | Perforin, Fever |
-| Exhaustion resistance | Half damage while your combo is 10 or more. | Clonal expansion, Serial killer |
+| Evolution | What it does |
+|---|---|
+| Serial killer | Rampage: every kill of yours resets your slash and refills your dashes, and adds 10% speed (up to 50%) until you go 1.5 s without a kill. |
+| Effector memory | Twin strike: every slash swings twice, a forehand and then a backhand 0.06 s later. |
+| IFN-γ | Double squad: backup brings twice as many cells, and lands with a shockwave that hits and blasts away virus within 300 px of you. |
+| Tissue-resident memory | Sentinels: a factory you kill leaves a resident T cell on that cell, which kills a virion within 110 px every 0.5 s. |
+| Migration | Razor trail: 3 dash charges, each dash goes 30% further, and each leaves a trail for 1 s that cuts virus crossing it. |
+| Exhaustion resistance | Unstoppable: while your combo is 10 or more you take no damage and virions you touch die. Long COVID's aura also slows you less. |
 
 **Long COVID.** The final boss fights in 3 phases while virus keeps coming through the openings. In the cortex, infections and factory bursts cost the brain half what they do elsewhere.
 
