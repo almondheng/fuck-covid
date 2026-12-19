@@ -16,7 +16,7 @@ Each area has 2 waves. When an area is clear, a passage opens and you walk into 
 
 **Vaccine.** From wave 2, a vaccine bubble (an mRNA bubble) drifts in with a puff. Don't hit it: if it reaches a cell, that cell shows spike proteins but makes no virus. Kill that spike cell and grab its spike fragments to be vaccinated for the rest of the stage: you hit harder, backup charges faster and lasts longer, and virions are outlined. Hit the bubble and it's wasted, and another comes with a later wave.
 
-**Power-ups and evolutions.** After each stage you clear (except the brain), choose 1 of 3 power-ups. Finish a stage fully vaccinated and you also choose 1 of 3 evolutions, which make your T cell itself stronger. Each lasts for the rest of the campaign. If an option pairs well with something you already have, it says so.
+**Power-ups and evolutions.** After each stage you clear (except the brain), choose any power-up you don't have yet. Finish a stage fully vaccinated and you also choose an evolution you don't have, which makes your T cell itself stronger. Each lasts for the rest of the campaign.
 
 | Power-up | What it does |
 |---|---|
@@ -25,6 +25,7 @@ Each area has 2 waves. When an area is clear, a passage opens and you walk into 
 | Interferon | Killing a factory makes cells nearby resist latching (2.5x longer) for 8 s. |
 | Fever | While 3 or more factories are up, you move 30% faster and virus 30% slower, but the organ loses 1.2 health a second (at most 15 in the whole boss fight). |
 | Memory T cells | Once you've killed 40 of a variant, you hit it 40% harder for the rest of the campaign. Against Long COVID, once you've killed 40 of every variant. |
+| Fas ligand | Your slash reaches 110 px instead of 85, and sweeps 140° instead of 105°. |
 
 | Evolution | What it does | Best with |
 |---|---|---|
