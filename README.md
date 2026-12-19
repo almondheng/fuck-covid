@@ -48,6 +48,14 @@ Beating it shows the ending card and starts a new campaign. Losing retries the w
 
 It plays as one campaign: your score, backup charge, vaccine, power-ups and evolutions carry from stage to stage (T cell health refills). A new variant partly dodges the vaccine (Delta a bit, Omicron a lot), so its strength drops and that stage's bubbles become booster bubbles that bring it back to full. Progress is saved, so you can continue from the last stage you reached; failing a stage retries it from how you started it.
 
+**Look.** Soft biology: tissue, cells and virions are drawn like a lit microscope slide, with soft shadows and glows. The HUD is part of the scene:
+- your T cell, ringed by a membrane that is its health;
+- the organ, as a small outline that fills with healthy colour;
+- backup, as a cell that fills with charge;
+- the vaccine, as a bubble.
+
+Notes are in italic serif, and hints sit next to the thing they point at. The screens speak the same way: serif titles, glowing membrane buttons, and each pick shown as a little specimen.
+
 Controls: WASD to move, mouse to aim, click or J to slash, right click or Shift to dash strike, E (or Q, L, middle click) to call backup. On touch: drag on the left to move, and use the slash, dash and backup buttons on the right (hold slash to keep slashing).
 
 Single file: open `index.html` in a browser. No dependencies.
