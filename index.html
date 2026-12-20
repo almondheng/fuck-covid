@@ -1224,24 +1224,22 @@ function sfx(k){
 }
 
 // ================= render =================
-// Soft biology: see-through cells with a visible nucleus, membranes and soft light, like a microscope
-// illustration. What doesn't move (tissue, tubes) is painted once per area, and each kind of cell and virion once
-// per screen size, into cached canvases, so a frame is mostly drawImage calls. No ctx.filter: Safari lacks it.
+// Medical render: glossy, slightly see-through 3D cells and virions under one light, like a medical illustration.
+// What doesn't move (tissue, tubes, host cells) is baked once per area into cached canvases; creatures are lit balls
+// with spikes and surface details placed in 3D each frame, so they roll. No ctx.filter: Safari lacks it.
 const TAU=Math.PI*2;
-let RS=1;const SPR=new Map(),BG={key:'',cv:null};
+let RS=1;const SPR=new Map(),GEO=new Map(),BG={key:'',cv:null};
 function resize(){dpr=Math.min(2,devicePixelRatio||1);cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;scale=Math.min(innerWidth/W,innerHeight/H);ox=(innerWidth-W*scale)/2;oy=(innerHeight-H*scale)/2;
-  const rs=Math.max(.5,Math.ceil(scale*dpr*4)/4);if(rs!==RS){RS=rs;SPR.clear();BG.key=''}}
+  const rs=Math.max(.5,Math.ceil(scale*dpr*4)/4);if(rs!==RS){RS=rs;SPR.clear();GEO.clear();BG.key=''}}
 addEventListener('resize',resize);
-// each organ's look: tissue gradient, tube wall and lumen, cells light to dark, nucleus, tissue and fleck tints
+// each organ's look: host cells, the tissue behind them, tube walls and the lumen inside
 const LOOK={
-  lungs:  {bg:['#4b1a29','#1c060c'],wall:'#8a3c52',lumen:'#5a2032',deep:'28,5,14',cell:['#f8c6d3','#de8aa2','#a9546f'],nuc:'126,46,92',tis:'255,170,195',fleck:'255,215,228'},
-  heart:  {bg:['#4a1519','#190507'],wall:'#9a3238',lumen:'#61161d',deep:'30,3,8',cell:['#f9c4bf','#dc7f7c','#a0484b'],nuc:'128,36,50',tis:'255,160,160',fleck:'255,205,205'},
-  gut:    {bg:['#46291b','#150a05'],wall:'#93603f',lumen:'#5a3424',deep:'26,10,4',cell:['#fcdcc2','#e3a87b','#a86e48'],nuc:'130,70,40',tis:'255,200,160',fleck:'255,225,200'},
-  kidneys:{bg:['#3f2236','#13070f'],wall:'#8a5272',lumen:'#552a45',deep:'22,6,16',cell:['#f1cde4','#c98bb3','#8c547e'],nuc:'110,40,90',tis:'240,180,225',fleck:'250,215,240'},
-  brain:  {bg:['#29253f','#0b0a14'],wall:'#5d5386',lumen:'#332c50',deep:'10,8,22',cell:['#e4dcfb','#b2a3dc','#776aa6'],nuc:'80,60,140',tis:'200,190,255',fleck:'225,220,255'},
+  lungs:  {cell:'#f3a7b8',tis:'#b55069',wall:'#d97f95',lumen:'#5c1a2d'},
+  heart:  {cell:'#ef908a',tis:'#a2343c',wall:'#d4666d',lumen:'#560f16'},
+  gut:    {cell:'#f4c296',tis:'#a3623a',wall:'#d09468',lumen:'#4a2613'},
+  kidneys:{cell:'#e8b0d6',tis:'#924d7a',wall:'#c482ab',lumen:'#441537'},
+  brain:  {cell:'#cfc4f6',tis:'#564e8e',wall:'#9188cc',lumen:'#201a40'},
 };
-const CELLCOL={latched:['#ffe1e8','#f5a1b6','#cc6a86'],infected:['#c995cc','#8c4f8c','#4a2350'],res:['#7a5ea0','#3d2c55','#1b1230'],
-  spike:['#e2f5ff','#94c0de','#4f7a9c'],dead:['#6a3f4c','#3f222c','#23121a'],white:['#ffffff','#ffffff','#ffffff']};
 const hexA=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),rgb=h=>hexA(h).join(',');
 const mix=(a,b,t)=>{const A=hexA(a),B=hexA(b);return'#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
 function seeded(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -1263,146 +1261,271 @@ function rr(x,y,w,h,r,c=cx){c.beginPath();rp(c,x,y,w,h,r)}
 function rp(c,x,y,w,h,r){c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
 function pill(x,y,w,h,f,c1,c2){cx.fillStyle='rgba(0,0,0,.45)';rr(x,y,w,h,h/2);cx.fill();if(f>0){const g=cx.createLinearGradient(x,0,x+w,0);g.addColorStop(0,c1);g.addColorStop(1,c2);cx.fillStyle=g;rr(x,y,Math.max(h,w*Math.min(1,f)),h,h/2);cx.fill()}}
 
-// ----- the area's backdrop: tissue, decoration, tubes and openings, painted once -----
+// ================= the 3D toolkit =================
+// One light, from the top left, for everything. Sprites are baked per pixel from a relief (a height field), so bumps,
+// nuclei and wet highlights come from real surface normals. Creatures are lit balls; what sits on or in them (spikes,
+// microvilli, nuclei) is placed at points that turn with the creature's own 3D orientation, so they can roll any way
+// while the light stays put.
+const clamp=(v,a,b)=>v<a?a:v>b?b:v,sstep=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t)};
+const c01=h=>hexA(h).map(v=>v/255),mixc=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+function hash2(x,y,s){let h=Math.imul(x|0,374761393)+Math.imul(y|0,668265263)+Math.imul(s|0,1442695041);h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return(h>>>0)/4294967296}
+function vnoise(x,y,s){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf),a=hash2(xi,yi,s),b=hash2(xi+1,yi,s),c=hash2(xi,yi+1,s),d=hash2(xi+1,yi+1,s);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}
+function fbm(x,y,s,o=3){let t=0,a=.5,f=1,n=0;for(let i=0;i<o;i++){t+=a*vnoise(x*f,y*f,s+i*17);n+=a;f*=2.03;a*=.5}return t/n}
+let V1=0,V2=0,VID=0,VX=0,VY=0;
+function vor(x,y,cell,s){const gx=Math.floor(x/cell),gy=Math.floor(y/cell);V1=V2=1e9;
+  for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const X=gx+i,Y=gy+j,fx=(X+.12+.76*hash2(X,Y,s))*cell,fy=(Y+.12+.76*hash2(X,Y,s+9))*cell,d=Math.hypot(x-fx,y-fy);
+    if(d<V1){V2=V1;V1=d;VID=hash2(X,Y,s+5);VX=fx;VY=fy}else if(d<V2)V2=d}}
+const sdC=(x,y,x0,y0,r)=>Math.hypot(x-x0,y-y0)-r,sdE=(x,y,x0,y0,a,b)=>(Math.hypot((x-x0)/a,(y-y0)/b)-1)*Math.min(a,b);
+function sdRR(x,y,x0,y0,hw,hh,r){const qx=Math.abs(x-x0)-hw+r,qy=Math.abs(y-y0)-hh+r;return Math.min(Math.max(qx,qy),0)+Math.hypot(Math.max(qx,0),Math.max(qy,0))-r}
+let SEGT=0;
+function sdSeg(x,y,ax,ay,bx,by){const px=x-ax,py=y-ay,dx=bx-ax,dy=by-ay,t=clamp((px*dx+py*dy)/(dx*dx+dy*dy||1),0,1);SEGT=t;return Math.hypot(px-dx*t,py-dy*t)}
+function smin(a,b,k){const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k*.25}
+// a relief sampled over w×h pixels at k pixels per world unit from world (x0,y0): height, coverage, material,
+// exposure (1 open, 0 down in a crevice) and how much of something underneath (a nucleus, a lumen) shows through
+function relief(w,h,k,x0,y0,field){const N=w*h,G={w,h,k,H:new Float32Array(N),M:new Float32Array(N),T:new Uint8Array(N),A:new Float32Array(N),U:new Float32Array(N)},o={};
+  for(let j=0;j<h;j++){const y=y0+(j+.5)/k;for(let i=0;i<w;i++){o.h=0;o.m=0;o.mat=1;o.a1=1;o.a2=0;field(x0+(i+.5)/k,y,o,k);const p=j*w+i;G.H[p]=o.h;G.M[p]=o.m;G.T[p]=o.mat;G.A[p]=o.a1;G.U[p]=o.a2}}
+  return G}
+const reliefSq=(ext,k,field)=>{const n=Math.ceil(ext*2*k);return relief(n,n,k,-ext,-ext,field)};
+function shadeRelief(G,shade){const {w,h,k,H,M,T,A,U}=G,c=mk(w,h),q=c.getContext('2d'),img=q.createImageData(w,h),D=img.data,col=[0,0,0,1];
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){const p=j*w+i;if(M[p]<=0)continue;
+    let nx=-(H[i<w-1?p+1:p]-H[i>0?p-1:p])*k*.5,ny=-(H[j<h-1?p+w:p]-H[j>0?p-w:p])*k*.5,nz=1;const l=Math.hypot(nx,ny,nz);nx/=l;ny/=l;nz/=l;
+    col[3]=1;shade(col,nx,ny,nz,T[p],A[p],U[p]);const p4=p*4;D[p4]=col[0];D[p4+1]=col[1];D[p4+2]=col[2];D[p4+3]=M[p]*col[3]*255}
+  q.putImageData(img,0,0);return c}
+// a soft box blur, twice over, for what's out of focus
+function blur(cv,r){const q=cv.getContext('2d'),w=cv.width,h=cv.height,img=q.getImageData(0,0,w,h),d=img.data,b=new Float32Array(Math.max(w,h)*4);
+  const run=(n,stride,start)=>{for(let i=0;i<n;i++){const p=(start+i*stride)*4;b[i*4]=d[p];b[i*4+1]=d[p+1];b[i*4+2]=d[p+2];b[i*4+3]=d[p+3]}
+    for(let i=0;i<n;i++){let s0=0,s1=0,s2=0,s3=0;for(let j=-r;j<=r;j++){const k=clamp(i+j,0,n-1)*4;s0+=b[k];s1+=b[k+1];s2+=b[k+2];s3+=b[k+3]}const p=(start+i*stride)*4,c=2*r+1;d[p]=s0/c;d[p+1]=s1/c;d[p+2]=s2/c;d[p+3]=s3/c}};
+  for(let k=0;k<2;k++){for(let y=0;y<h;y++)run(w,1,y*w);for(let x=0;x<w;x++)run(h,w,x)}
+  q.putImageData(img,0,0)}
+const LR=(()=>{const l=Math.hypot(.5,.72,.62);return[-.5/l,-.72/l,.62/l]})(),HV=(()=>{const x=LR[0],y=LR[1],z=LR[2]+1,l=Math.hypot(x,y,z);return[x/l,y/l,z/l]})();
+// the medical render look: light wrapped round soft tissue, a little glow through thin edges, a wet highlight, a rim
+function wet(alb,o={}){const shin=o.shin||32,ks=o.ks==null?.5:o.ks,rim=o.rim||[1,.9,.95],rk=o.rk==null?.4:o.rk,nuc=o.nuc,nk=o.nk||.8,sss=o.sss==null?.18:o.sss;
+  return(out,nx,ny,nz,mat,a1,a2)=>{let A=alb[mat]||alb[1];if(nuc&&a2>0)A=mixc(A,nuc,a2*nk);
+    const ndl=nx*LR[0]+ny*LR[1]+nz*LR[2],wr=Math.max(0,(ndl+.4)/1.4),sp=Math.pow(Math.max(0,nx*HV[0]+ny*HV[1]+nz*HV[2]),shin)*ks,fr=Math.pow(1-nz,2.4)*rk,oc=.7+.3*a1;
+    for(let i=0;i<3;i++)out[i]=clamp(A[i]*(.2+.92*wr)*oc+Math.min(1,A[i]*1.25)*(1-wr)*sss*oc+sp+fr*rim[i],0,1)*255}}
+// a baked sprite at up to 2 pixels per world unit (the soft look hides the rest), cached like spr()
+function pix(key,ext,make){let o=SPR.get(key);if(!o){o={cv:make(Math.min(RS,2)),s:ext};SPR.set(key,o)}return o}
+function shadowed(cv,k,blur,dx,dy,col){const c=mk(cv.width,cv.height),q=c.getContext('2d');q.shadowColor=col;q.shadowBlur=blur*k;q.shadowOffsetX=dx*k;q.shadowOffsetY=dy*k;q.drawImage(cv,0,0);return c}
+const sphereF=(r,bump=0,s=1)=>(x,y,o,k)=>{const q=Math.hypot(x,y),d=q-r;if(d>1/k)return;o.m=clamp(.5-d*k,0,1);o.h=q<r?Math.sqrt(r*r-q*q):0;
+  if(bump&&q<r)o.h+=(fbm(x/(r*.2+1),y/(r*.2+1),s,2)-.5)*bump*clamp((r-q)/2,0,1)};
+// a lit ball; with ks 0 and rk 0 it's only the soft body, for a glossy shell to go over later
+function ball(col,r,o={}){return pix(`ball|${col}|${r}|${o.ks}|${o.rk}|${o.dark||0}|${o.bump||0}`,r+1.5,k=>{const A=c01(col);
+  return shadeRelief(reliefSq(r+1.5,k,sphereF(r,o.bump||0,r|0)),wet([null,o.dark?mixc(A,[0,0,0],o.dark):A],{ks:o.ks==null?.6:o.ks,shin:o.shin||40,rk:o.rk,sss:o.sss}))})}
+// the glossy see-through skin of a round cell: a highlight and a milky rim, over whatever's inside
+const shellSprite=r=>pix('shell'+r,r+1.5,k=>shadeRelief(reliefSq(r+1.5,k,sphereF(r)),(out,nx,ny,nz)=>{const sp=Math.pow(Math.max(0,nx*HV[0]+ny*HV[1]+nz*HV[2]),44)*.8,fr=Math.pow(1-nz,2.2)*.38;out[0]=out[1]=out[2]=255;out[3]=clamp(sp+fr+.05,0,1)}));
+const soft=(col,r,a=.8)=>spr('soft'+col+r+a,r+1,c=>{const g=c.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,`rgba(${rgb(col)},${a})`);g.addColorStop(.6,`rgba(${rgb(col)},${a*.7})`);g.addColorStop(1,`rgba(${rgb(col)},0)`);c.fillStyle=g;c.beginPath();c.arc(0,0,r,0,TAU);c.fill()});
+// a soft shadow on the tissue underneath
+const blob=(r,a)=>spr('blob'+r+'|'+a,r*1.7,c=>{const g=c.createRadialGradient(0,0,0,0,0,r*1.55);g.addColorStop(0,`rgba(18,0,8,${a})`);g.addColorStop(.55,`rgba(18,0,8,${a*.55})`);g.addColorStop(1,'rgba(18,0,8,0)');c.fillStyle=g;c.beginPath();c.arc(0,0,r*1.55,0,TAU);c.fill()});
+// even points over a sphere, for spikes, microvilli and granules
+const FIBS=new Map(),fib=n=>{let f=FIBS.get(n);if(!f){f=new Float32Array(n*3);for(let i=0;i<n;i++){const z=1-2*(i+.5)/n,q=Math.sqrt(1-z*z),g=i*2.39996323;f[i*3]=Math.cos(g)*q;f[i*3+1]=Math.sin(g)*q;f[i*3+2]=z}FIBS.set(n,f)}return f};
+
+// ----- orientation: a 3×3 rotation per creature, turned by how it moves -----
+function rotM(M,kx,ky,kz,a){const c=Math.cos(a),s=Math.sin(a),t=1-c,
+  r0=c+t*kx*kx,r1=t*kx*ky-s*kz,r2=t*kx*kz+s*ky,r3=t*kx*ky+s*kz,r4=c+t*ky*ky,r5=t*ky*kz-s*kx,r6=t*kx*kz-s*ky,r7=t*ky*kz+s*kx,r8=c+t*kz*kz;
+  for(let j=0;j<3;j++){const a0=M[j],a1=M[3+j],a2=M[6+j];M[j]=r0*a0+r1*a1+r2*a2;M[3+j]=r3*a0+r4*a1+r5*a2;M[6+j]=r6*a0+r7*a1+r8*a2}
+  // keep it a pure rotation: square the columns up again
+  let x0=M[0],y0=M[3],z0=M[6],l=Math.hypot(x0,y0,z0);x0/=l;y0/=l;z0/=l;let x1=M[1],y1=M[4],z1=M[7];const d=x0*x1+y0*y1+z0*z1;x1-=d*x0;y1-=d*y0;z1-=d*z0;l=Math.hypot(x1,y1,z1);x1/=l;y1/=l;z1/=l;
+  M[0]=x0;M[3]=y0;M[6]=z0;M[1]=x1;M[4]=y1;M[7]=z1;M[2]=y0*z1-z0*y1;M[5]=z0*x1-x0*z1;M[8]=x0*y1-y0*x1;return M}
+const unit3=()=>{const z=Math.random()*2-1,a=Math.random()*TAU,q=Math.sqrt(1-z*z);return[Math.cos(a)*q,Math.sin(a)*q,z]};
+// rolls a creature by the distance it moved since the last frame (a ball of radius r rolls d/r radians, less a little
+// slip in the fluid), plus a slow tumble of its own; a jump (a teleport, a new area) doesn't spin it
+const ROLL=.6;
+function roll(o,x,y,r,spin){const t=S?S.t:performance.now()/1000;
+  if(!o._M){const a=unit3();o._M=rotM([1,0,0,0,1,0,0,0,1],a[0],a[1],a[2],Math.random()*TAU);o._a=unit3();o._x=x;o._y=y;o._t=t;o._dx=0;o._dy=0}
+  const dt=clamp(t-o._t,0,.1),dx=x-o._x,dy=y-o._y,d=Math.hypot(dx,dy);o._x=x;o._y=y;o._t=t;
+  if(d>.01&&d<80){rotM(o._M,-dy/d,dx/d,0,d/r*ROLL);o._dx=dx;o._dy=dy}
+  if(spin&&dt>0)rotM(o._M,o._a[0],o._a[1],o._a[2],spin*dt);return o._M}
+// turns a creature's drawn heading smoothly toward where it's going
+function faceTo(o,tg,rate){const t=S?S.t:0;if(o._f==null||!(Math.abs(t-o._ft)<.5)){o._f=tg;o._ft=t;return tg}const dt=clamp(t-o._ft,0,.1);o._ft=t;
+  const d=((tg-o._f+Math.PI)%TAU+TAU)%TAU-Math.PI;o._f+=d*Math.min(1,dt*rate);return o._f}
+// a fixed orientation for things with no motion of their own (icons, the title): a tilt, then a roll to the right
+const TILT=rotM([1,0,0,0,1,0,0,0,1],.8,.6,0,.7);
+const spinM=a=>rotM(TILT.slice(),0,1,0,a);
+
+// ----- the area's backdrop: soft-focus tissue behind, sharp wet tubes in front, painted once per area -----
+function decoH(d,x,y){
+  if(d==='rings'){if(x<430||x>770)return 0;const yy=y-13*(1-Math.pow((x-600)/150,2)),m=((yy-20)%70+70)%70,e=Math.min(m,70-m);return 7*Math.exp(-e*e/50)*sstep(430,490,x)*sstep(770,710,x)}
+  if(d==='fibers'){const u=((x-y*.5)%48+48)%48,e=Math.min(u,48-u);return 4*Math.exp(-e*e/20)}
+  if(d==='dots'){const j=Math.round((y-20)/46),i=Math.round((x-43)/46),e=Math.hypot(x-43-i*46,y-20-j*46);return 4*Math.exp(-e*e/24)}
+  if(d==='folds'){const m=((y-30-Math.sin(x*.018)*24)%88+88)%88,e=Math.min(m,88-m);return 6*Math.exp(-e*e/70)}
+  if(d==='loops'){const q=Math.hypot(x-620,y-360);if(q<70||q>470)return 0;const m=((q-90)%55+55)%55,e=Math.min(m,55-m);return 4*Math.exp(-e*e/16)}
+  return 0}
 function bgCanvas(){
   const st=STAGE(),A=AREA(),L=LOOK[st.id],op=S.opens||[mouth()],BK=scale*dpr,key=`${st.id}${S.area}|${BK}|${op.map(m=>(m.x|0)+','+(m.y|0)).join(';')}`;
   if(BG.key===key)return BG.cv;
-  // drawn at the screen's own pixel size, so the per-frame blit is a straight copy
   const cw=Math.ceil(W*BK),ch=Math.ceil(H*BK),cvs=BG.cv&&BG.cv.width===cw&&BG.cv.height===ch?BG.cv:mk(cw,ch),c=cvs.getContext('2d');
+  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cw,ch);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+  const sd=st.id.length*31+S.area*7+1,TA=c01(L.tis);
+  // tissue, out of focus: a coarse relief of packed cells, blurred and scaled up
+  const kl=.5,pad=14,tw=Math.ceil((W+pad*2)*kl),th=Math.ceil((H+pad*2)*kl);
+  const tis=shadeRelief(relief(tw,th,kl,-pad,-pad,(x,y,o)=>{vor(x,y,48,sd);const e=clamp((V2-V1)*.5/15,0,1);o.h=15*Math.sqrt(e*(2-e))+(fbm(x/26,y/26,sd+5,2)-.5)*3+decoH(A.deco,x,y);o.m=1;o.a1=.55+.45*e;o.a2=Math.exp(-V1*V1/60)*.9}),
+    wet([null,TA],{nuc:mixc(TA,[.15,.02,.06],.55),ks:.22,shin:16,sss:.25,rk:.22}));
+  blur(tis,2);c.drawImage(tis,-pad*BK,-pad*BK,tw/kl*BK,th/kl*BK);
+  c.fillStyle='rgba(14,2,6,.36)';c.fillRect(0,0,cw,ch);
+  // the tubes, in focus: a rounded wet lip and a deep lumen
+  const segs=[];for(const p of A.paths)for(let i=3;i+1<p.length;i+=2){const ax=p[i-2],ay=p[i-1],bx=p[i],by=p[i+1],hw=p[0]/2,m=hw+14;segs.push([ax,ay,bx,by,hw,Math.min(ax,bx)-m,Math.max(ax,bx)+m,Math.min(ay,by)-m,Math.max(ay,by)+m])}
+  const tubeD=(x,y)=>{let d=1e9;for(const s of segs){if(x<s[5]||x>s[6]||y<s[7]||y>s[8])continue;const e=sdSeg(x,y,s[0],s[1],s[2],s[3])-s[4];if(e<d)d=e}return d};
+  const kt=Math.min(BK,1.5),gw=Math.ceil(W*kt),gh=Math.ceil(H*kt);
+  const tub=shadeRelief(relief(gw,gh,kt,0,0,(x,y,o)=>{const d=tubeD(x,y);if(d>13)return;o.m=d<7?1:clamp((13-d)/6,0,1);const lip=6*Math.exp(-(d+2)*(d+2)/64);
+      o.h=d<0?lip-8*sstep(0,-14,d)+(fbm(x/16,y/16,sd+9,2)-.5)*2.5:lip;o.a2=sstep(-3,-16,d)}),
+    wet([null,c01(L.wall)],{nuc:c01(L.lumen),nk:1,ks:.4,shin:30,rim:[1,.85,.9],sss:.2,rk:.3}));
+  c.drawImage(tub,0,0,gw/kt*BK,gh/kt*BK);
   c.setTransform(BK,0,0,BK,0,0);c.k=BK;
-  let g=c.createRadialGradient(W/2,H/2,80,W/2,H/2,820);g.addColorStop(0,L.bg[0]);g.addColorStop(1,L.bg[1]);c.fillStyle=g;c.fillRect(0,0,W,H);
-  // tissue: packed cells, each with a faint membrane and nucleus
-  const r=seeded(st.id.length*31+S.area*7+1);
-  for(let y=-20,row=0;y<H+40;y+=44,row++)for(let x=-20+(row%2)*22;x<W+40;x+=46){const px=x+(r()-.5)*14,py=y+(r()-.5)*14,rad=21+r()*5;
-    const gg=c.createRadialGradient(px-rad*.35,py-rad*.4,2,px,py,rad);gg.addColorStop(0,`rgba(${L.tis},.07)`);gg.addColorStop(1,`rgba(${L.tis},.012)`);
-    c.fillStyle=gg;c.beginPath();c.arc(px,py,rad,0,TAU);c.fill();c.strokeStyle=`rgba(${L.tis},.05)`;c.lineWidth=1.4;c.stroke();
-    c.fillStyle='rgba(20,3,10,.16)';c.beginPath();c.ellipse(px+2,py+1,6,5,r()*3,0,TAU);c.fill()}
-  deco(c,A,L);
-  // the tubes: a soft drop shadow, a lit wall, a deep lumen
-  const tp=p=>{c.beginPath();c.moveTo(p[1],p[2]);for(let i=3;i<p.length;i+=2)c.lineTo(p[i],p[i+1])};
-  c.lineCap='round';c.lineJoin='round';
-  c.save();shade(c,'rgba(6,1,3,.75)',26,9);for(const p of A.paths){tp(p);c.strokeStyle=L.wall;c.lineWidth=p[0]+12;c.stroke()}c.restore();
-  for(const p of A.paths){tp(p);c.strokeStyle=`rgba(${L.fleck},.1)`;c.lineWidth=p[0]+5;c.stroke()}
-  for(const p of A.paths){tp(p);c.strokeStyle=L.lumen;c.lineWidth=p[0];c.stroke()}
-  for(const p of A.paths)softStroke(c,()=>tp(p),p[0]*.34,`rgba(${L.deep},.5)`,p[0]*.28);
-  // mucus and debris drifting in the lumen
-  const r2=seeded(9+S.area*3+st.id.length);c.fillStyle=`rgba(${L.fleck},.12)`;
-  for(const p of A.paths)for(let i=3;i+1<p.length;i+=2){const ax=p[i-2],ay=p[i-1],bx=p[i],by=p[i+1],len=Math.hypot(bx-ax,by-ay),ang=Math.atan2(by-ay,bx-ax);
-    for(let n=0;n<len*p[0]/2600;n++){const k=r2(),off=(r2()-.5)*p[0]*.8;c.beginPath();c.ellipse(ax+(bx-ax)*k-Math.sin(ang)*off,ay+(by-ay)*k+Math.cos(ang)*off,4+r2()*6,1.5,ang,0,TAU);c.fill()}}
+  // mucus drifting in the lumen
+  const r2=seeded(sd+3),fl=rgb(mix(L.wall,'#ffffff',.45));
+  for(let i=0;i<300;i++){const x=r2()*W,y=r2()*H,rr2=1+r2()*2.6,a=.05+r2()*.14;if(tubeD(x,y)<-6){c.fillStyle=`rgba(${fl},${a})`;c.beginPath();c.arc(x,y,rr2,0,TAU);c.fill()}}
   // every opening the virus can come in by is a dark tube end
-  for(const m of op){const R=m.w*.95;g=c.createRadialGradient(m.x,m.y,0,m.x,m.y,R);g.addColorStop(0,'rgba(8,2,5,.85)');g.addColorStop(.5,'rgba(8,2,5,.42)');g.addColorStop(1,'rgba(8,2,5,0)');c.fillStyle=g;c.beginPath();c.arc(m.x,m.y,R,0,TAU);c.fill()}
-  g=c.createRadialGradient(W/2,H/2,380,W/2,H/2,820);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.42)');c.fillStyle=g;c.fillRect(0,0,W,H);
-  BG.key=key;BG.cv=cvs;return cvs;
-}
-function deco(c,A,L){
-  c.save();c.strokeStyle=c.fillStyle=`rgba(${L.tis},.07)`;shade(c,`rgba(${L.tis},.12)`,12);c.lineCap='round';
-  if(A.deco==='rings'){c.lineWidth=14;for(let y=20;y<H;y+=70){c.beginPath();c.moveTo(460,y);c.quadraticCurveTo(600,y+26,740,y);c.stroke()}}
-  else if(A.deco==='fibers'){c.lineWidth=10;for(let i=-H;i<W;i+=48){c.beginPath();c.moveTo(i,0);c.lineTo(i+H*.5,H);c.stroke()}}
-  else if(A.deco==='dots'){for(let x=20;x<W;x+=46)for(let y=20;y<H;y+=46){c.beginPath();c.arc(x+(y%92?23:0),y,5,0,TAU);c.fill()}}
-  else if(A.deco==='folds'){c.lineWidth=12;for(let y=30;y<H+40;y+=88){c.beginPath();for(let x=-20;x<=W+20;x+=20){const yy=y+Math.sin(x*.018+y*.7)*24;x<0?c.moveTo(x,yy):c.lineTo(x,yy)}c.stroke()}}
-  else if(A.deco==='loops'){c.lineWidth=8;for(let i=0;i<7;i++){c.beginPath();c.arc(620,360,90+i*55,i,i+4.2);c.stroke()}}
-  c.restore();
+  for(const m of op){const R=m.w*.95,g=c.createRadialGradient(m.x,m.y,0,m.x,m.y,R);g.addColorStop(0,'rgba(8,2,5,.85)');g.addColorStop(.5,'rgba(8,2,5,.42)');g.addColorStop(1,'rgba(8,2,5,0)');c.fillStyle=g;c.beginPath();c.arc(m.x,m.y,R,0,TAU);c.fill()}
+  const g=c.createRadialGradient(W/2,H/2,380,W/2,H/2,820);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.42)');c.fillStyle=g;c.fillRect(0,0,W,H);
+  BG.key=key;BG.cv=cvs;prebakeCells();return cvs;
 }
 
-// ----- cells: one sprite per organ, cell type and state -----
-// each organ's cells: alveoli grapes, airway lining, vessel lining, heart muscle, gut villi, neurons, kidney cells
-function cellPath(c,type){
-  c.beginPath();const C=(x,y,r)=>{c.moveTo(x+r,y);c.arc(x,y,r,0,TAU)};
-  if(type==='alveoli'){for(let i=0;i<6;i++){const g=i/6*TAU;C(Math.cos(g)*22,Math.sin(g)*22,20)}C(0,0,22)}
-  else if(type==='lining'){for(let i=0;i<5;i++){const g=i/5*TAU+.3;C(Math.cos(g)*22,Math.sin(g)*14,17)}C(0,0,22)}
-  else if(type==='vessel'){for(let i=-1;i<=1;i++){const y=i?6:-4;c.moveTo(i*24+24,y);c.ellipse(i*24,y,24,14,0,0,TAU)}}
-  else if(type==='muscle')rp(c,-38,-20,76,40,14);
-  else if(type==='villus'){rp(c,-18,-38,36,76,18);rp(c,-36,-6,22,44,11);rp(c,14,-10,22,48,11)}
-  else if(type==='neuron')C(0,0,22);
-  else rp(c,-28,-28,56,56,12);
-}
-function dendrites(c,seed){c.beginPath();for(let i=0;i<5;i++){const g=i*1.257+.4+seed*.1,mx=Math.cos(g)*32,my=Math.sin(g)*32;c.moveTo(0,0);c.lineTo(mx,my);
-  c.lineTo(mx+Math.cos(g+.5)*16,my+Math.sin(g+.5)*16);c.moveTo(mx,my);c.lineTo(mx+Math.cos(g-.5)*16,my+Math.sin(g-.5)*16)}c.stroke()}
+// ----- host cells: lit reliefs, one per organ, cell type and state; the shape is baked once and shaded per state -----
+const SHAPE={
+  alveoli:(x,y)=>{let d=sdC(x,y,0,0,21);for(let i=0;i<6;i++){const g=i/6*TAU+.2;d=smin(d,sdC(x,y,Math.cos(g)*23,Math.sin(g)*23,18.5),3.5)}return d},
+  lining:(x,y)=>{let d=sdC(x,y,0,0,21);for(let i=0;i<5;i++){const g=i/5*TAU+.3;d=smin(d,sdE(x,y,Math.cos(g)*22,Math.sin(g)*14,17,15),4)}return d},
+  vessel:(x,y)=>{let d=1e9;for(let i=-1;i<=1;i++)d=smin(d,sdE(x,y,i*24,i?6:-4,25,14),7);return d},
+  muscle:(x,y)=>sdRR(x,y,0,0,38,19+1.2*Math.sin(x*.25),13),
+  villus:(x,y)=>smin(smin(sdRR(x,y,0,0,18,38,17),sdRR(x,y,-25,16,11,22,10.5),7),sdRR(x,y,25,14,11,24,10.5),7),
+  kidney:(x,y)=>sdRR(x,y,0,0,28,28,14),
+  neuron:(x,y,s)=>{let d=sdC(x,y,0,0,19);for(let i=0;i<5;i++){const g=i*1.257+.4+s*.35,mx=Math.cos(g)*31,my=Math.sin(g)*31;let e=sdSeg(x,y,0,0,mx,my)-(5-2.2*SEGT);
+    for(const b of [.5,-.5])e=smin(e,sdSeg(x,y,mx,my,mx+Math.cos(g+b)*17,my+Math.sin(g+b)*17)-(2.8-1.6*SEGT),3);d=smin(d,e,6)}return d},
+};
+const NUC={alveoli:[3,2,13,11],lining:[3,2,13,10],vessel:[0,-3,13,8],muscle:[0,0,14,8],villus:[0,-6,9,15],kidney:[2,2,13,12],neuron:[0,0,11,10]};
+const CEXT={alveoli:46,lining:46,vessel:52,muscle:42,villus:42,kidney:32,neuron:50},CROUND={alveoli:15,lining:15,vessel:11,muscle:14,villus:13,kidney:16,neuron:7};
+let DH=0,DE=1;
+function bumps(x,y,sz,s,amp){vor(x,y,sz,s);const b=Math.max(0,1-V1/(sz*.66)),hb=b*b*(3-2*b);DH+=hb*amp;DE*=.5+.5*hb}
+function lumps(x,y,sc,s,amp){DH+=(fbm(x/sc,y/sc,s,3)-.5)*amp*2}
+function cilia(x,y,s,amp){const a=fbm(x/26,y/26,s,2)*7,u=x*Math.cos(a)+y*Math.sin(a),st=.5+.5*Math.sin(u*2.1+vnoise(x*.3,y*.3,s+3)*6);DH+=st*(.6+.4*vnoise(x*.7,y*.7,s+5))*amp;DE*=.45+.55*st}
+const DETAIL={
+  alveoli:(x,y,s)=>{lumps(x,y,9,s,2.2);bumps(x,y,3.4,s+1,.7)},
+  lining:(x,y,s)=>{lumps(x,y,12,s,1.8);bumps(x,y,2.6,s+1,1);cilia(x,y,s+2,.9)},
+  vessel:(x,y,s)=>{lumps(x,y,10,s,1.6);vor(x,y,16,s+4);DH+=sstep(2.2,0,(V2-V1)*.5)*1.6},
+  muscle:(x,y,s)=>{lumps(x,y,14,s,1);const v=.5+.5*Math.sin(x*1.05);DH+=v*1.5;DE*=.6+.4*v},
+  villus:(x,y,s)=>{lumps(x,y,10,s,1.2);bumps(x,y,2.3,s+1,1.4)},
+  kidney:(x,y,s)=>{lumps(x,y,9,s,1.5);bumps(x,y,2.4,s+1,1.3)},
+  neuron:(x,y,s)=>{lumps(x,y,7,s,1.4)},
+};
+function cellField(type,seed,inf){const sd=SHAPE[type],[nx,ny,na,nb]=NUC[type],R=CROUND[type],bd=[];
+  if(inf){const r=seeded(seed*7+5);let g=0;while(bd.length<(type==='neuron'?12:22)&&g++<4000){const x=(r()-.5)*90,y=(r()-.5)*90;if(sd(x,y,seed)<-4)bd.push([x,y,2.6+r()*1.4])}}
+  return(x,y,o,k)=>{const d=sd(x,y,seed);if(d>1/k)return;o.m=clamp(.5-d*k,0,1);const t=clamp(-d/R,0,1);let h=R*Math.sqrt(1-(1-t)*(1-t));
+    const nd=Math.hypot((x-nx)/na,(y-ny)/nb);h+=6*Math.exp(-nd*nd*1.4)*t;o.a2=sstep(1.25,.75,nd);
+    DH=0;DE=1;DETAIL[type](x,y,seed*13+7);const f=clamp(-d/3,0,1);h+=DH*.32*f;o.a1=1-(1-DE)*f*.5;o.h=h;o.mat=1;
+    for(const b of bd){const q=Math.hypot(x-b[0],y-b[1]);if(q<b[2]){const hb=h*.9+Math.sqrt(b[2]*b[2]-q*q)*1.4;if(hb>o.h){o.h=hb;o.mat=2;o.a1=1;o.a2=0}}}}}
+const cellSeed=(a,type)=>type==='neuron'?(a.x%7|0)%3:0;
 function cellSprite(type,state,k,seed,sid){
-  const st=sid?{id:sid}:STAGE(),L=LOOK[st.id],cols=state==='ok'?L.cell:CELLCOL[state];
-  return spr(`cell|${st.id}|${type}|${state}|${k||''}|${seed||0}`,84,c=>{
-    const rim=`rgba(${rgb(mix(cols[0],'#ffffff',.35))},.85)`,path=()=>cellPath(c,type);
-    c.lineCap='round';c.lineJoin='round';
-    if(type==='neuron'){c.save();shade(c,'rgba(0,0,0,.45)',14,6);c.strokeStyle=rim;c.lineWidth=10;dendrites(c,seed);c.restore();c.strokeStyle=cols[1];c.lineWidth=6.5;dendrites(c,seed)}
-    // a drop shadow under a thin lit membrane
-    c.save();shade(c,'rgba(0,0,0,.5)',18,7);path();c.fillStyle=c.strokeStyle=rim;c.lineWidth=5;c.fill();c.stroke();c.restore();
-    const g=c.createRadialGradient(-14,-16,3,0,0,50);g.addColorStop(0,cols[0]);g.addColorStop(.6,cols[1]);g.addColorStop(1,cols[2]);path();c.fillStyle=g;c.fill();
-    if(state==='white')return;
-    c.save();path();c.clip();
-    if(type==='muscle'){c.fillStyle='rgba(0,0,0,.09)';for(let i=-2;i<=2;i++)c.fillRect(i*13-2,-18,4,36)}
-    if(state==='infected'||state==='res'){
-      // virus being made inside, crowding the cell
-      const r=seeded(7),col=state==='res'?'#a78bfa':VARS[k].col;
-      for(let i=0;i<13;i++){const a=r()*TAU,d=r()*30;c.globalAlpha=.6;virFlat(c,Math.cos(a)*d,Math.sin(a)*d,5.2,r()*6,col)}c.globalAlpha=1;
-    }else{
-      // the nucleus seen through the membrane
-      const n=state==='spike'?'60,100,140':state==='latched'?'150,60,100':state==='dead'?'10,2,6':L.nuc;
-      let ng=c.createRadialGradient(4,3,1,4,3,16);ng.addColorStop(0,`rgba(${n},.5)`);ng.addColorStop(.65,`rgba(${n},.32)`);ng.addColorStop(1,`rgba(${n},0)`);c.fillStyle=ng;c.beginPath();c.arc(4,3,16,0,TAU);c.fill();
-      c.fillStyle=`rgba(${n},.45)`;c.beginPath();c.arc(6,1,3.5,0,TAU);c.fill();
-    }
-    glow(c,-16,-20,20,'255,255,255',state==='dead'?.08:.34);
-    c.restore();
-  });
+  const org=sid||STAGE().id,key=`cell|${org}|${type}|${state}|${k||''}|${seed||0}`;let o=SPR.get(key);if(o)return o;
+  const ext=(CEXT[type]||32)+14,kb=Math.min(RS,2),inf=state==='infected'||state==='res',gk=`${type}|${seed||0}|${inf?1:0}|${kb}`;
+  let G=GEO.get(gk);if(!G){G=reliefSq(ext,kb,cellField(type,seed||0,inf));GEO.set(gk,G)}
+  let cv;
+  if(state==='white')cv=shadeRelief(G,out=>{out[0]=out[1]=out[2]=255});
+  else{const base=c01(LOOK[org].cell),alb=state==='ok'?base:state==='latched'?mixc(base,[1,.95,.96],.55):state==='infected'?mixc(base,c01('#a45ea0'),.55):
+      state==='res'?c01('#5b4680'):state==='spike'?mixc(base,c01('#c4e8ff'),.7):mixc(base,[.22,.1,.13],.62);
+    const bud=state==='res'?c01('#a78bfa'):inf?c01(VARS[k].col):base;
+    cv=shadowed(shadeRelief(G,wet([null,alb,bud],{nuc:mixc(alb,[.32,.04,.18],state==='dead'?.3:.5),ks:state==='dead'?.12:.45,shin:30})),kb,12,1,7,'rgba(30,0,10,.5)')}
+  o={cv,s:ext};SPR.set(key,o);return o}
+// every state this area's cells can take, baked while the screen is dark between areas rather than mid-fight
+const BAKEQ=[];
+function prebakeCells(){const st=STAGE(),type=AREA().cell,seeds=new Set(S.alv.map(a=>cellSeed(a,type)));BAKEQ.length=0;
+  for(const sd of seeds){cellSprite(type,'ok',0,sd);for(const s of['latched','white','dead','spike'])BAKEQ.push(()=>cellSprite(type,s,0,sd));for(const k of st.variants)BAKEQ.push(()=>cellSprite(type,'infected',k,sd));if(st.boss)BAKEQ.push(()=>cellSprite(type,'res',0,sd))}}
+function bakeSome(){const t0=performance.now();while(BAKEQ.length&&performance.now()-t0<6)BAKEQ.shift()()}
+
+// ----- virions: a grey ball with club-tipped spikes in the variant's colour, rolling the way they drift -----
+const VBODY='#c4c8d0',VPRO='#9aa1ad';
+const vcol=col=>col==='#ffffff'?['#ffffff','#ffffff']:col==='#3d2c55'?['#5c4c78','#a78bfa']:[VBODY,col];
+const PJ=new Float32Array(46*3),VLOOK=new Map();
+// per colour and size: the body (its soft shadow baked in), and flat colours for the spikes, so a frame is one blit
+// and a few batched paths per virion
+function vlook(col,R){const key=col+R;let L=VLOOK.get(key);if(L&&L.rs===RS)return L;const [bc,sc0]=vcol(col);
+  L={rs:RS,body:pix(`vbody|${bc}|${R}`,R*1.75,k=>{const b=shadeRelief(reliefSq(R*1.75,k,sphereF(R,R>8?R*.06:0,R)),wet([null,c01(bc)],{ks:.55,shin:40}));
+      const c=mk(b.width,b.height),q=c.getContext('2d');const g=q.createRadialGradient(c.width/2+2*k,c.height/2+R*.42*k,0,c.width/2+2*k,c.height/2+R*.42*k,R*1.3*k);
+      g.addColorStop(0,'rgba(18,0,8,.42)');g.addColorStop(.6,'rgba(18,0,8,.22)');g.addColorStop(1,'rgba(18,0,8,0)');q.fillStyle=g;q.fillRect(0,0,c.width,c.height);q.drawImage(b,0,0);return c}),
+    stalk:mix(sc0,'#2a0610',.3),club:mix(sc0,'#2a0610',.12),hi:mix(sc0,'#ffffff',.55),back:mix(sc0,'#1a0008',.5),pro:mix(VPRO,sc0,.15)};
+  VLOOK.set(key,L);return L}
+// lite (a crowded screen): fewer spikes, no surface proteins, flat clubs
+function virus3(x,y,r,M,col,lite){
+  const R=r>30?Math.round(r/6)*6:Math.max(3,Math.round(r)),s=r/R;if(R>24)return bigVirus(x,y,r,R,M,col);
+  const n=R<7?8:Math.min(46,Math.round(lite?6+R*.7:8+R*.95)),U=fib(n),tr=Math.max(1.3,r*.24),L=vlook(col,R),c=cx;
+  for(let i=0;i<n;i++){const ux=U[i*3],uy=U[i*3+1],uz=U[i*3+2];PJ[i*3]=M[0]*ux+M[1]*uy+M[2]*uz;PJ[i*3+1]=M[3]*ux+M[4]*uy+M[5]*uz;PJ[i*3+2]=M[6]*ux+M[7]*uy+M[8]*uz}
+  const a=r*.82,b=r*1.4,e=r*1.52;
+  // stalks, all at once behind the body: the ones in front are short from here and their clubs cover them
+  c.lineCap='round';c.strokeStyle=L.stalk;c.lineWidth=Math.max(.9,r*.13);c.beginPath();
+  for(let i=0;i<n;i++){const dx=PJ[i*3],dy=PJ[i*3+1];if(dx*dx+dy*dy<.3)continue;c.moveTo(x+dx*a,y+dy*a);c.lineTo(x+dx*b,y+dy*b)}c.stroke();
+  blit(L.body,x,y,s);
+  // a few surface proteins, so a ball rolling straight at you still shows it turning
+  if(!lite&&R>8){const P=fib(9),pr=Math.max(.8,r*.085);c.fillStyle=L.pro;c.beginPath();
+    for(let i=0;i<9;i++){const ux=P[i*3],uy=P[i*3+2],uz=P[i*3+1],dz=M[6]*ux+M[7]*uy+M[8]*uz;if(dz<.25)continue;const px=x+(M[0]*ux+M[1]*uy+M[2]*uz)*r*.93,py=y+(M[3]*ux+M[4]*uy+M[5]*uz)*r*.93;c.moveTo(px+pr,py);c.arc(px,py,pr,0,TAU)}c.fill()}
+  // the clubs: the near side, and those on the far side that poke out past the body's edge
+  c.fillStyle=L.club;c.beginPath();for(let i=0;i<n;i++){const dx=PJ[i*3],dy=PJ[i*3+1];if(PJ[i*3+2]<0&&dx*dx+dy*dy<.42)continue;const px=x+dx*e,py=y+dy*e;c.moveTo(px+tr,py);c.arc(px,py,tr,0,TAU)}c.fill();
+  // each near club lit from the top left
+  if(!lite&&tr>1.6){const hr=tr*.45,o1=tr*.32;c.fillStyle=L.hi;c.beginPath();for(let i=0;i<n;i++){if(PJ[i*3+2]<-.1)continue;const px=x+PJ[i*3]*e-o1,py=y+PJ[i*3+1]*e-o1;c.moveTo(px+hr,py);c.arc(px,py,hr,0,TAU)}c.fill()}
 }
-function virFlat(c,x,y,r,spin,col){c.fillStyle=col;for(let i=0;i<8;i++){const a=spin+i/8*TAU;c.beginPath();c.arc(x+Math.cos(a)*r*1.35,y+Math.sin(a)*r*1.35,r*.27,0,TAU);c.fill()}c.beginPath();c.arc(x,y,r,0,TAU);c.fill()}
+// a big one (Long COVID): more, finer spikes with properly lit clubs, the near ones sorted so the closest land on top
+const BIGO=[];
+function bigVirus(x,y,r,R,M,col){const s=r/R,n=56,U=fib(n),L=vlook(col,R),[,sc0]=vcol(col),tr=Math.round(R*.13),club=ball(sc0,tr,{ks:.7}),clubB=ball(sc0,tr,{ks:.3,dark:.45}),c=cx,a=r*.85,b=r*1.3,e=r*1.38;
+  for(let i=0;i<n;i++){const ux=U[i*3],uy=U[i*3+1],uz=U[i*3+2];PJ[i*3]=M[0]*ux+M[1]*uy+M[2]*uz;PJ[i*3+1]=M[3]*ux+M[4]*uy+M[5]*uz;PJ[i*3+2]=M[6]*ux+M[7]*uy+M[8]*uz}
+  c.lineCap='round';c.strokeStyle=L.stalk;c.lineWidth=r*.06;c.beginPath();for(let i=0;i<n;i++){const dx=PJ[i*3],dy=PJ[i*3+1];if(PJ[i*3+2]>=0&&dx*dx+dy*dy<.3)continue;c.moveTo(x+dx*a,y+dy*a);c.lineTo(x+dx*b,y+dy*b)}c.stroke();
+  for(let i=0;i<n;i++){const dx=PJ[i*3],dy=PJ[i*3+1];if(PJ[i*3+2]<0&&dx*dx+dy*dy>.5)blit(clubB,x+dx*e,y+dy*e,s)}
+  blit(L.body,x,y,s);
+  BIGO.length=0;for(let i=0;i<n;i++)if(PJ[i*3+2]>=0)BIGO.push(i);BIGO.sort((p,q)=>PJ[p*3+2]-PJ[q*3+2]);
+  c.beginPath();for(const i of BIGO){const dx=PJ[i*3],dy=PJ[i*3+1];if(dx*dx+dy*dy<.3){c.moveTo(x+dx*r*.95,y+dy*r*.95);c.lineTo(x+dx*b,y+dy*b)}}c.stroke();
+  for(const i of BIGO)blit(club,x+PJ[i*3]*e,y+PJ[i*3+1]*e,s)}
+function virus(x,y,r,spin,col){virus3(x,y,r,spinM(spin),col,r<7)}
 
-// ----- virions: a soft glow and shadow, a ring of club-tipped spikes that turns, a lit body that doesn't -----
-const virCols=col=>[mix(col,'#ffffff',.55),col,mix(col,'#1a0006',.55)];
-// the three layers are baked together in VSTEPS turns of the spike ring (it repeats every 1/n of a turn),
-// so each virion is a single unrotated blit and the spike tips stay lit from the top left
-const VSTEPS=8;
-function virUnder(c,col,r){glowG(c,0,0,r*2.5,rgb(col),.24);const g=c.createRadialGradient(2,r*.5,0,2,r*.5,r*1.3);g.addColorStop(0,'rgba(0,0,0,.42)');g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.beginPath();c.arc(2,r*.5,r*1.3,0,TAU);c.fill()}
-function virSpikes(c,col,r,rot){const hi=virCols(col)[0],n=r>9?11:8;c.lineCap='round';
-  for(let i=0;i<n;i++){const a=i/n*TAU+rot,cs=Math.cos(a),sn=Math.sin(a),tx=cs*r*1.54,ty=sn*r*1.54,tr=Math.max(1.4,r*.25);
-    c.strokeStyle=mix(col,'#3a000c',.18);c.lineWidth=Math.max(1.2,r*.17);c.beginPath();c.moveTo(cs*r*.8,sn*r*.8);c.lineTo(cs*r*1.42,sn*r*1.42);c.stroke();
-    const g=c.createRadialGradient(tx-tr*.4,ty-tr*.4,.2,tx,ty,tr);g.addColorStop(0,hi);g.addColorStop(1,mix(col,'#30000c',.28));c.fillStyle=g;c.beginPath();c.arc(tx,ty,tr,0,TAU);c.fill()}}
-function virBody(c,col,r){const [hi,mid,lo]=virCols(col),g=c.createRadialGradient(-r*.38,-r*.42,r*.08,0,0,r);g.addColorStop(0,hi);g.addColorStop(.45,mid);g.addColorStop(1,lo);
-  c.fillStyle=g;c.beginPath();c.arc(0,0,r,0,TAU);c.fill();c.fillStyle=`rgba(${rgb(lo)},.5)`;
-  for(let i=0;i<7;i++){const a=i*1.1+.3,d=r*(.28+.17*(i%3));c.beginPath();c.arc(Math.cos(a)*d,Math.sin(a)*d,r*.1,0,TAU);c.fill()}
-  c.strokeStyle='rgba(255,232,232,.45)';c.lineWidth=Math.max(.8,r*.09);c.beginPath();c.arc(0,0,r-1,Math.PI*1.08,Math.PI*1.62);c.stroke()}
-const virSprite=(col,r,step)=>spr('v'+col+r+'|'+step,r*2.6,c=>{virUnder(c,col,r);virSpikes(c,col,r,step/VSTEPS*TAU/(r>9?11:8));virBody(c,col,r)});
-function virus(x,y,r,spin,col){const R=Math.max(3,Math.round(r)),per=TAU/(R>9?11:8),ph=((spin%per)+per)%per;blit(virSprite(col,R,Math.floor(ph/per*VSTEPS)%VSTEPS),x,y,r/R)}
-
-// ----- the T cell: a lymphocyte with a ruffled leading edge, a big nucleus and granules of perforin -----
-function tcell(x,y,r,face,o={}){
-  const c=cx,cols=o.slow?['#eef2ef','#b4c0b8','#78867d']:o.pale?['#ffffff','#d8fbe2','#94d9a8']:['#f4fff6','#b2f3c3','#5ab877'];
-  if(!o.noGlow)glow(c,x,y,r+30,o.vax?'155,231,255':'150,255,190',o.vax?.16+.16*o.vax:.24);
-  c.save();c.translate(x,y);c.rotate(face);
-  const body=new Path2D(),t0=S?S.t*5:0;
-  for(let i=0;i<=72;i++){const t=i/72*TAU,fr=Math.max(0,Math.cos(t)),rr2=r*(1+.035*Math.sin(t*7+t0*.3))+r*.32*fr*fr*fr*(1+.22*Math.sin(t*13+t0));i?body.lineTo(Math.cos(t)*rr2,Math.sin(t)*rr2):body.moveTo(Math.cos(t)*rr2,Math.sin(t)*rr2)}
-  body.closePath();
-  if(!o.flat){const R2=Math.round(r),sh=spr('tsh'+R2,R2*2+14,q=>{q.beginPath();for(let i=0;i<=72;i++){const t=i/72*TAU,fr=Math.max(0,Math.cos(t)),w=R2*1.07*(1+.32*fr*fr*fr);i?q.lineTo(Math.cos(t)*w,Math.sin(t)*w):q.moveTo(Math.cos(t)*w,Math.sin(t)*w)}
-      q.closePath();shade(q,'rgba(0,0,0,.45)',12);q.fillStyle='rgba(225,255,232,.9)';q.fill()});
-    c.save();c.rotate(-face);c.translate(0,6);c.rotate(face);c.drawImage(sh.cv,-sh.s,-sh.s,sh.s*2,sh.s*2);c.restore()}
-  const lx=Math.cos(-face)*-.15*r-Math.sin(-face)*-.45*r,ly=Math.sin(-face)*-.15*r+Math.cos(-face)*-.45*r;
-  const g=c.createRadialGradient(lx,ly,r*.1,0,0,r*1.25);g.addColorStop(0,cols[0]);g.addColorStop(.5,cols[1]);g.addColorStop(1,cols[2]);c.fillStyle=g;c.fill(body);
-  const ng=c.createRadialGradient(-r*.3+lx*.3,ly*.3,1,-r*.18,0,r*.62);ng.addColorStop(0,o.slow?'#9aa59e':'#5cc479');ng.addColorStop(1,o.slow?'#4e5a52':'#1d6a35');c.fillStyle=ng;
-  c.beginPath();c.ellipse(-r*.2,0,r*.56,r*.5,0,0,TAU);c.fill();
-  if(r>12)for(const [gx,gy] of [[.55,-.25],[.7,.05],[.6,.32],[.85,-.12],[.82,.22]]){c.fillStyle=o.slow?'#8a7f86':'#e0508f';c.beginPath();c.arc(gx*r,gy*r,r*.085,0,TAU);c.fill()}
-  c.strokeStyle=o.slow?'#2a2440':'rgba(240,255,244,.85)';c.lineWidth=o.slow?3:1.5;c.stroke(body);
-  c.restore();
-}
-
-// ----- backup cells -----
 function blobPath(c,x,y,r,t,k=.1,n=5){c.beginPath();for(let i=0;i<=40;i++){const a=i/40*TAU,w=r*(1+k*Math.sin(a*n+t));i?c.lineTo(x+Math.cos(a)*w,y+Math.sin(a)*w):c.moveTo(x+Math.cos(a)*w,y+Math.sin(a)*w)}c.closePath()}
-function softCell(c,x,y,r,cols,t,k,n){
-  c.save();shade(c,'rgba(0,0,0,.4)',12,5);blobPath(c,x,y,r+2,t,k,n);c.fillStyle=`rgba(${rgb(mix(cols[0],'#ffffff',.4))},.85)`;c.fill();c.restore();
-  const g=c.createRadialGradient(x-r*.35,y-r*.4,r*.1,x,y,r*1.1);g.addColorStop(0,cols[0]);g.addColorStop(.6,cols[1]);g.addColorStop(1,cols[2]);blobPath(c,x,y,r,t,k,n);c.fillStyle=g;c.fill();
+// ----- round cells: a soft lit ball, what's inside seen through a glossy shell, microvilli rolling on the surface -----
+// the leading edge: a thin ruffled veil, lit from the front so it can turn to face any way
+function veilSprite(col,r,f){return pix(`veil|${col}|${r}|${f}`,r*1.45,k=>{const ph=f/4*TAU,C=c01(col);
+  return shadeRelief(reliefSq(r*1.45,k,(x,y,o,kk)=>{const th=Math.atan2(y,x),fr=Math.max(0,Math.cos(th)),q=Math.hypot(x,y),R=r*(1+.04*Math.sin(th*7+ph*.5))+r*.36*fr*fr*fr*(1+.2*Math.sin(th*13+ph)),d=q-R;
+      if(d>1/kk||q<r*.7)return;o.m=clamp(.5-d*kk,0,1)*.92;o.h=(2+1.2*Math.sin(th*30+q*.7+ph))*clamp(-d/2.5,0,1)}),
+    (out,nx,ny,nz)=>{const v=.62+.38*nz,fr=Math.pow(1-nz,2)*.35;for(let i=0;i<3;i++)out[i]=clamp(C[i]*v+fr,0,1)*255})})}
+function rotBlit(o,x,y,s,a,sx=1,sy=1){const c=cx;c.save();c.translate(x,y);c.rotate(a);c.drawImage(o.cv,-o.s*s*sx,-o.s*s*sy,o.s*2*s*sx,o.s*2*s*sy);c.restore()}
+function surface(x,y,r,s,M,n,col,size){const U=fib(n),mv=ball(col,Math.round(Math.max(.8,size)*4)/4,{ks:.18,rk:.2}),c=cx,ga=c.globalAlpha;
+  for(let i=0;i<n;i++){const ux=U[i*3],uy=U[i*3+1],uz=U[i*3+2],dz=M[6]*ux+M[7]*uy+M[8]*uz;if(dz<.15)continue;c.globalAlpha=ga*Math.min(.85,(dz-.15)*2.2);
+    blit(mv,x+(M[0]*ux+M[1]*uy+M[2]*uz)*r*.95,y+(M[3]*ux+M[4]*uy+M[5]*uz)*r*.95,s)}c.globalAlpha=ga}
+// the T cell: a nucleus toward the back, perforin granules toward the front, the veil leading
+const TPAL={norm:['#a8eec0','#2f8f55','#e0508f','#e2ffeb','#bff3cf'],pale:['#e6fcef','#86cfa3','#f39cc0','#ffffff','#effdf3'],slow:['#c3cbc6','#5f6b64','#8a7f86','#e6ebe8','#cfd5d1']};
+const GRAN=[[.55,-.25],[.7,.05],[.6,.32],[.85,-.12],[.82,.22]];
+function tcell(x,y,r,face,o={}){
+  const c=cx,[bc,nc,gc,vc,mc]=TPAL[o.slow?'slow':o.pale?'pale':'norm'],R=Math.max(5,Math.round(r)),s=r/R,t=S?S.t:performance.now()/1000;
+  if(!o.noGlow)glow(c,x,y,r+28,o.vax?'155,231,255':'150,255,190',o.vax?.14+.16*o.vax:.17);
+  if(!o.flat)blit(blob(R,.42),x+1.5*s,y+R*.45*s,s);
+  rotBlit(veilSprite(vc,R,(t*5|0)%4),x,y,s,face);
+  blit(ball(bc,R,{ks:0,rk:0}),x,y,s);
+  const cs=Math.cos(face),sn=Math.sin(face);
+  rotBlit(soft(nc,Math.round(R*.58),.72),x-cs*r*.22,y-sn*r*.22,s,face,1,.88);
+  if(R>=8){const gs=soft(gc,Math.max(1.5,Math.round(R*.12)),.9);for(const [gx,gy] of GRAN)blit(gs,x+(gx*cs-gy*sn)*r*.9,y+(gx*sn+gy*cs)*r*.9,s)}
+  blit(shellSprite(R),x,y,s);
+  if(R>=8)surface(x,y,r,s,o.M||spinM(face),R>=16?80:36,mc,R*.07);
 }
-const allySprite=id=>spr('ally'+id,id==='neutrophil'?26:40,c=>{
-  if(id==='neutrophil'){softCell(c,0,0,14,['#fbfbff','#dfe2ff','#9fa5e0'],0,0,1);c.fillStyle='#7d82c9';for(let i=0;i<3;i++){c.beginPath();c.arc(Math.cos(i*2.1)*5,Math.sin(i*2.1)*5,4,0,TAU);c.fill()}
-    c.strokeStyle='#7d82c9';c.lineWidth=2;c.beginPath();for(let i=0;i<3;i++)c.lineTo(Math.cos(i*2.1)*5,Math.sin(i*2.1)*5);c.stroke();glow(c,-5,-6,8,'255,255,255',.5)}
-  else if(id==='bcell'){softCell(c,0,0,26,['#fffbe0','#f4ecb8','#b9a95a'],0,0,1);const g=c.createRadialGradient(-3,-3,1,0,0,15);g.addColorStop(0,'#d9c776');g.addColorStop(1,'#8f8040');c.fillStyle=g;c.beginPath();c.arc(1,1,14,0,TAU);c.fill();
-    c.strokeStyle='#fff3b0';c.lineWidth=2;c.lineCap='round';for(let i=0;i<8;i++){const a=i/8*TAU,x0=Math.cos(a)*26,y0=Math.sin(a)*26,x1=Math.cos(a)*31,y1=Math.sin(a)*31;c.beginPath();c.moveTo(x0,y0);c.lineTo(x1,y1);c.lineTo(x1+Math.cos(a+.7)*4,y1+Math.sin(a+.7)*4);c.moveTo(x1,y1);c.lineTo(x1+Math.cos(a-.7)*4,y1+Math.sin(a-.7)*4);c.stroke()}
-    glow(c,-9,-11,12,'255,255,255',.4)}
-  else{softCell(c,0,0,24,['#f6ecff','#dcc2fb','#9466c9'],0,0,1);const g=c.createRadialGradient(-3,-3,1,0,0,13);g.addColorStop(0,'#a07ad6');g.addColorStop(1,'#5d3c8f');c.fillStyle=g;c.beginPath();c.ellipse(-3,0,12,10,0,0,TAU);c.fill();glow(c,-8,-10,11,'255,255,255',.4)}
-});
-function drawAlly(a){
-  if(a.id==='macrophage'){const r=a.r*(a.gulp>0?1.12:1);softCell(cx,a.x,a.y,r,['#f0fbf2','#bfe3c8','#6f9c7a'],S.t*3,.12,5);
-    const g=cx.createRadialGradient(a.x-11,a.y-9,1,a.x-8,a.y-6,15);g.addColorStop(0,'#8dbb98');g.addColorStop(1,'#4f7a5a');cx.fillStyle=g;cx.beginPath();cx.ellipse(a.x-8,a.y-6,15,12,.3,0,TAU);cx.fill();
-    cx.fillStyle='rgba(110,30,50,.35)';for(let i=0;i<3;i++){cx.beginPath();cx.arc(a.x+12+Math.cos(i*2+S.t)*6,a.y+8+Math.sin(i*2+S.t)*6,4.5,0,TAU);cx.fill()}glow(cx,a.x-16,a.y-20,18,'255,255,255',.35);return}
-  blit(allySprite(a.id),a.x,a.y);
-  if(a.id==='nk'){cx.fillStyle='#e0508f';for(let i=0;i<4;i++){cx.beginPath();cx.arc(a.x+Math.cos(i*1.57+S.t)*13,a.y+Math.sin(i*1.57+S.t)*13,3.2,0,TAU);cx.fill()}}
+// the backup cells: each its own colour, insides and surface; the macrophage reaches forward with a veil of its own
+const BALLS={
+  neutrophil:{r:14,b:'#e0e4ff',n:'#6c74c6',lobes:3,surf:'#eceeff',sn:34,lump:.14},
+  bcell:{r:26,b:'#f7efc4',n:'#a3913f',nr:.5,surf:'#fbf3d0',sn:60,ys:14},
+  nk:{r:24,b:'#eddcff',n:'#7b55b8',nr:.42,gran:'#e0508f',gn:10,surf:'#f1e6ff',sn:50},
+  macrophage:{r:44,b:'#d2efd9',n:'#5f8f6a',nr:.36,gran:'#8a2a48',gn:5,surf:'#def4e3',sn:70,veil:'#e9fbee',lump:.12},
+};
+function ballCell(id,x,y,r,M,face){const B=BALLS[id],R=Math.round(r),s=r/R,c=cx,t=S?S.t:performance.now()/1000;
+  const P=(ux,uy,uz,k)=>[x+(M[0]*ux+M[1]*uy+M[2]*uz)*r*k,y+(M[3]*ux+M[4]*uy+M[5]*uz)*r*k,M[6]*ux+M[7]*uy+M[8]*uz];
+  blit(blob(R,.4),x+1.5*s,y+R*.42*s,s);
+  if(B.veil)rotBlit(veilSprite(B.veil,R,(t*4|0)%4),x,y,s,face);
+  blit(ball(B.b,R,{ks:0,rk:0,bump:B.lump?R*B.lump:0}),x,y,s);
+  // insides turn with the cell
+  if(B.lobes){const ns=soft(B.n,Math.max(2,Math.round(R*.34)),.75);for(let i=0;i<3;i++){const g=i*2.09,[px,py]=P(Math.cos(g)*.8,Math.sin(g)*.8,.3,.36);blit(ns,px,py,s)}}
+  else{const [px,py]=P(.4,0,.5,.25);blit(soft(B.n,Math.round(R*B.nr),.65),px,py,s)}
+  if(B.gran){const U=fib(B.gn),gs=soft(B.gran,Math.max(1.5,Math.round(R*.08)),.85);for(let i=0;i<B.gn;i++){const [px,py,dz]=P(U[i*3],U[i*3+1],U[i*3+2],.6);if(dz>-.3)blit(gs,px,py,s)}}
+  blit(shellSprite(R),x,y,s);
+  surface(x,y,r,s,M,B.sn,B.surf,R*.065);
+  // B cells: antibodies standing out of the surface
+  if(B.ys){const U=fib(B.ys);c.strokeStyle='#fff3b0';c.lineWidth=1.6;c.lineCap='round';c.beginPath();
+    for(let i=0;i<B.ys;i++){const ux=U[i*3],uy=U[i*3+1],uz=U[i*3+2],dx=M[0]*ux+M[1]*uy+M[2]*uz,dy=M[3]*ux+M[4]*uy+M[5]*uz,dz=M[6]*ux+M[7]*uy+M[8]*uz;if(dz<-.1)continue;
+      const bx=x+dx*r,by=y+dy*r,L=7,mx=bx+dx*L,my=by+dy*L,a=Math.atan2(dy,dx),f=Math.hypot(dx,dy)*4;c.moveTo(bx,by);c.lineTo(mx,my);c.lineTo(mx+Math.cos(a+.7)*f,my+Math.sin(a+.7)*f);c.moveTo(mx,my);c.lineTo(mx+Math.cos(a-.7)*f,my+Math.sin(a-.7)*f)}c.stroke()}
+}
+const allySprite=id=>spr('ally'+id,BALLS[id].r*1.6,c=>withCx(c,()=>ballCell(id,0,0,BALLS[id].r,spinM(.6),0)));
+function drawAlly(a){const r=a.id==='macrophage'?a.r*(a.gulp>0?1.12:1):a.r,M=roll(a,a.x,a.y,r*1.5,.3);
+  const f=a.id==='macrophage'?faceTo(a,Math.hypot(a._dx,a._dy)>.05?Math.atan2(a._dy,a._dx):(a._f??0),6):0;
+  ballCell(a.id,a.x,a.y,r,M,f);
+  if(a.id==='nk'){cx.fillStyle='#e0508f';for(let i=0;i<4;i++){cx.beginPath();cx.arc(a.x+Math.cos(i*1.57+S.t)*(a.r+6),a.y+Math.sin(i*1.57+S.t)*(a.r+6),3.2,0,TAU);cx.fill()}}
 }
 
 // ----- Long COVID -----
@@ -1420,9 +1543,10 @@ function drawBoss(B){
   glow(cx,B.x,B.y,r*2.4,'70,40,110',.6);
   // tendrils: dark, with a faint lavender sheen
   cx.lineCap='round';cx.lineJoin='round';
-  for(const [w,col] of [[9,'#2a1d3d'],[3,'rgba(167,139,250,.45)']]){cx.strokeStyle=col;cx.lineWidth=w;
-    for(let i=0;i<10;i++){const a=i*.628+B.t*.3;cx.beginPath();cx.moveTo(B.x+Math.cos(a)*r*.8,B.y+Math.sin(a)*r*.8);for(let s2=1;s2<=6;s2++){const rr2=r*.8+s2*15*k,w2=Math.sin(B.t*3+i+s2*.8)*.25;cx.lineTo(B.x+Math.cos(a+w2)*rr2,B.y+Math.sin(a+w2)*rr2)}cx.stroke()}}
-  virus(B.x,B.y,r,B.t*.2,B.flash>0?'#ffffff':'#3d2c55');
+  // soft tapering tentacles, lit along their top edge
+  for(let i=0;i<10;i++){const a=i*.628+B.t*.3,pts=[];for(let s2=0;s2<=8;s2++){const rr2=r*.8+s2*11.25*k,w2=Math.sin(B.t*3+i+s2*.6)*.28*(s2/8);pts.push(B.x+Math.cos(a+w2)*rr2,B.y+Math.sin(a+w2)*rr2)}
+    for(const [col,dx,dy,wk] of [['#22172f',0,0,1],['#4a3b68',-1,-1.3,.4]])for(let j=0;j<8;j++){cx.strokeStyle=col;cx.lineWidth=11*(1-j/9)*wk+.8;cx.beginPath();cx.moveTo(pts[j*2]+dx,pts[j*2+1]+dy);cx.lineTo(pts[j*2+2]+dx,pts[j*2+3]+dy);cx.stroke()}}
+  virus3(B.x,B.y,r,roll(B,B.x,B.y,BOSS.r,.25),B.flash>0?'#ffffff':'#3d2c55');
   glow(cx,B.x,B.y,r*.75,'190,160,255',.35+.12*Math.sin(B.t*5));
   if(B.psnT>0)glowArc(B.x,B.y,r+10,0,TAU,'157,255,106',2+B.psn,.7);
 }
@@ -1465,7 +1589,7 @@ function draw(){
   for(const n of S.nets){cx.strokeStyle=`rgba(225,240,255,${.5*Math.min(1,n.t)})`;cx.lineWidth=1.6;cx.beginPath();for(let i=0;i<10;i++){const a=n.seed+i*.63;cx.moveTo(n.x+Math.cos(a)*n.r,n.y+Math.sin(a)*n.r);cx.lineTo(n.x+Math.cos(a+2.6)*n.r,n.y+Math.sin(a+2.6)*n.r)}cx.stroke()}
   // cells: healthy, latched (flashing), factory (pulsing, with a ring to the next burst), dead (a scar that regrows)
   for(const a of S.alv){
-    const inf=a.state==='infected',dead=a.state==='dead',spk=a.state==='spike',type=A.cell,seed=type==='neuron'?(a.x%7|0):0;
+    const inf=a.state==='infected',dead=a.state==='dead',spk=a.state==='spike',type=A.cell,seed=cellSeed(a,type);
     const latched=!dead&&!inf&&!spk&&(S.t*8|0)%2&&S.v.some(v=>v.latch===a),sc=inf?1+.08*Math.sin(a.pulse):1;
     if(dead){const grow=1-a.regrow/FACTORY.regrow;blit(cellSprite(type,'dead',0,seed),a.x,a.y,.9);if(grow>.05){cx.globalAlpha=grow;blit(cellSprite(type,'ok',0,seed),a.x,a.y,.55+.45*grow);cx.globalAlpha=1}}
     else blit(cellSprite(type,inf?(a.res?'res':'infected'):spk?'spike':latched?'latched':'ok',inf&&!a.res?a.k:0,seed),a.x,a.y,sc);
@@ -1507,7 +1631,7 @@ function draw(){
     if(v.latch){const k=v.latchT/v.latchMax;glowArc(v.x,v.y,v.r+10,-Math.PI/2,-Math.PI/2+TAU*k,k<.35?'255,210,122':'255,255,255',2.4)}
     if(S.vax>0){cx.globalAlpha=Math.min(1,S.vax*1.2);blit(ring('155,231,255',Math.round(v.r*1.6+3),.6),v.x,v.y);cx.globalAlpha=1}
     if(v.seed)blit(ring('167,139,250',Math.round(v.r+5),.9),v.x,v.y);
-    virus(v.x,v.y,v.r,v.spin,v.flash>0?'#ffffff':v.seed?'#3d2c55':V.col);
+    virus3(v.x,v.y,v.r,roll(v,v.x,v.y,v.r,v.latch?1.8:.4),v.flash>0?'#ffffff':v.seed?'#3d2c55':V.col,S.v.length>40);
     if(v.tagged){cx.strokeStyle='#fff3b0';cx.lineWidth=2;cx.lineCap='round';cx.beginPath();for(let i=0;i<3;i++){const a=v.spin*.5+i*2.09,bx=v.x+Math.cos(a)*v.r*.6,by=v.y+Math.sin(a)*v.r*.6,mx=bx+Math.cos(a)*7,my=by+Math.sin(a)*7;cx.moveTo(bx,by);cx.lineTo(mx,my);cx.lineTo(bx+Math.cos(a+.6)*12,by+Math.sin(a+.6)*12);cx.moveTo(mx,my);cx.lineTo(bx+Math.cos(a-.6)*12,by+Math.sin(a-.6)*12)}cx.stroke()}
     if(v.trap>0)blit(ring('225,240,255',Math.round(v.r+5),.7),v.x,v.y);
     if(v.hp<v.max)pill(v.x-14,v.y-v.r-16,28,4,v.hp/v.max,'#ffb347','#ffe08a');
@@ -1531,9 +1655,9 @@ function draw(){
   drawFx();
   // player: killer T cell (glows blue once vaccinated)
   const p=S.p;
-  if(!(p.inv>0&&p.dashT<=0&&((S.t*20)|0)%2))tcell(p.x,p.y,P.r,p.face,{vax:S.vax,slow:auraK()<1});
+  if(!(p.inv>0&&p.dashT<=0&&((S.t*20)|0)%2))tcell(p.x,p.y,P.r,faceTo(p,p.face,22),{vax:S.vax,slow:auraK()<1,M:roll(p,p.x,p.y,P.r*2.2,.12)});
   // your clone: a paler copy of you
-  if(S.clone){const c=S.clone;cx.globalAlpha=Math.min(1,c.t*2)*.8;tcell(c.x,c.y,P.r*.85,c.face,{pale:true});cx.globalAlpha=1}
+  if(S.clone){const c=S.clone;cx.globalAlpha=Math.min(1,c.t*2)*.8;tcell(c.x,c.y,P.r*.85,faceTo(c,c.face,22),{pale:true,M:roll(c,c.x,c.y,P.r*1.9,.12)});cx.globalAlpha=1}
   // unstoppable: a gold glow; rampage: a green ring that thickens with each stack
   if(unstoppable()){const g=.5+.2*Math.sin(S.t*10);glow(cx,p.x,p.y,P.r+26,'255,209,102',.35*g+.1);glowArc(p.x,p.y,P.r+13,0,TAU,'255,209,102',3,.6+.3*g)}
   if(S.rage>0)glowArc(p.x,p.y,P.r+6,0,TAU,'126,231,135',1+S.rage*.7,.3+.12*S.rage);
@@ -1551,7 +1675,7 @@ function draw(){
   cx.restore();
   if(S.flash>0){cx.fillStyle=`rgba(255,255,255,${S.flash*.6})`;cx.fillRect(0,0,innerWidth,innerHeight)}
   if(S.fever){cx.fillStyle=`rgba(255,90,40,${.07+.04*Math.sin(S.t*5)})`;cx.fillRect(0,0,innerWidth,innerHeight)}
-  hud();
+  hud();bakeSome();
   if(S.trans>0){const k=1-Math.abs(S.trans-TRANS_TIME/2)/(TRANS_TIME/2);cx.fillStyle=`rgba(8,9,11,${Math.min(1,k*1.3)})`;cx.fillRect(0,0,innerWidth,innerHeight)}
 }
 // slashes, cuts, trails, shockwaves and particles: light, drawn additively so overlaps glow

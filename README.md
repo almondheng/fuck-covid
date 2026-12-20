@@ -48,7 +48,7 @@ Beating it shows the ending card and starts a new campaign. Losing retries the w
 
 It plays as one campaign: your score, backup charge, vaccine, power-ups and evolutions carry from stage to stage (T cell health refills). A new variant partly dodges the vaccine (Delta a bit, Omicron a lot), so its strength drops and that stage's bubbles become booster bubbles that bring it back to full. Progress is saved, so you can continue from the last stage you reached; failing a stage retries it from how you started it.
 
-**Look.** Soft biology: tissue, cells and virions are drawn like a lit microscope slide, with soft shadows and glows. The HUD is part of the scene:
+**Look.** Medical render: glossy, slightly see-through 3D cells under one light, like a medical illustration. The tissue behind is out of focus and the tubes are sharp and wet. Virions are grey balls with spikes in their variant's colour, and they roll the way they drift. Your T cell and the backup cells turn to face where they're going, and their surfaces roll as they move. Long COVID is a giant dark virion with tentacles. The HUD is part of the scene:
 - your T cell, ringed by a membrane that is its health;
 - the organ, as a small outline that fills with healthy colour;
 - backup, as a cell that fills with charge;
