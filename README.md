@@ -46,6 +46,24 @@ Each area has 2 waves. When an area is clear, a passage opens and you walk into 
 
 Beating it shows the ending card and starts a new campaign. Losing retries the whole brain stage, warm-up included.
 
+**2020 chaos.** Three things keep the fights unhinged:
+- **The announcer.** A sweary voice shouts over the fight: combo milestones ("FUCK YEAH" at 10, "PANDEMIC CANCELLED" at 100), multi-kills, closed factories, a lost combo, getting hurt. The line punches in on screen and is read out loud by your device's speech voice; the sound toggle mutes it too.
+- **Junk drops.** A factory you kill drops panic-bought junk 40% of the time (20% for a backup cell's kill), and so does every 30 combo. Walk over it to set it off.
+
+| Junk | What it does |
+|---|---|
+| Toilet paper | 3 rolls bounce around the organ for 4.5 s, unrolling a ribbon that cuts through virus. |
+| Hand sanitizer | A ring sweeps the screen and kills 99.9% of virus: one lucky virion survives, labelled "the 0.1%". It also takes 60% off every factory (and 6% off Long COVID). |
+| Zoom call | The screen splits into a 3x3 call grid for 7 s, with a copy of your T cell in each square that slashes virus there. |
+
+- **Breaking news.** Up to twice a stage (never in the boss fight), a news ticker cuts in with an event, each one at most once a stage:
+
+| News | What happens |
+|---|---|
+| Someone sneezed | After a 2 s warning, a wave of weaker virions (about 24, more in later waves) blasts in from one edge. |
+| Super-spreader party | A disco virion (420 health) dances in, spewing virus on the beat. Kill it for +5 combo, 400 points and guaranteed junk. |
+| Lockdown | For 6 s the openings are taped shut (nothing comes in) and the virus slows to a crawl. |
+
 It plays as one campaign: your score, backup charge, vaccine, power-ups and evolutions carry from stage to stage (T cell health refills). A new variant partly dodges the vaccine (Delta a bit, Omicron a lot), so its strength drops and that stage's bubbles become booster bubbles that bring it back to full. Progress is saved, so you can continue from the last stage you reached; failing a stage retries it from how you started it.
 
 **Look.** Medical render: glossy, slightly see-through 3D cells under one light, like a medical illustration. The tissue behind is out of focus and the tubes are sharp and wet. Virions are grey balls with spikes in their variant's colour, and they roll the way they drift. Your T cell and the backup cells turn to face where they're going, and their surfaces roll as they move. Long COVID is a giant dark virion with tentacles. The HUD is part of the scene:
