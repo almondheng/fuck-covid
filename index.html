@@ -186,7 +186,7 @@ const ALLIES={
 const POWERS={
   perforin:  {name:'Perforin',bio:'The protein killer T cells use to punch holes in infected cells.',does:'Virus you kill bursts and hurts the virus around it. Your hits poison factories.'},
   clonal:    {name:'Clonal expansion',bio:'T cells copy themselves when they find their target.',does:'Every 15 combo, a clone fights beside you.'},
-  interferon:{name:'Interferon',bio:'A cell under attack sends out an alarm that puts the tissue around it on guard.',does:'A cell that virus latches onto sends out a ring that hurts virus nearby (each cell every 4 s).'},
+  interferon:{name:'Interferon',bio:'A cell under attack sends out an alarm that puts the tissue around it on guard and calls in other immune cells.',does:'A cell that virus latches onto sends out a ring that hurts virus nearby and charges your backup (each cell every 4 s).'},
   fever:     {name:'Fever',bio:'Fever slows the virus and speeds up immune cells, but it is hard on the body.',does:'With 3 or more factories up, you move faster and virus moves slower, but the organ takes damage.'},
   memory:    {name:'Memory T cells',bio:'Immune memory answers faster to an infection it has seen before.',does:'After 40 kills of a variant, hit it harder.'},
   fasl:      {name:'Fas ligand',bio:'Killer T cells also carry a death signal that makes infected cells they touch destroy themselves.',does:'Your slash reaches further and sweeps wider.'},
@@ -201,8 +201,8 @@ const EVOS={
 };
 const PICKNAME=id=>(POWERS[id]||EVOS[id]).name;
 // perforin: a kill of yours pops after a moment and hurts the virus around it (pops chain); hits poison factories
-// interferon: a healthy cell that virus latches onto sends out an alarm ring, then rests
-const PW={poisonDps:12,poisonMax:3,poisonTime:4,popR:75,popDmg:30,popDelay:.07,popKb:220,cloneEvery:15,cloneTime:6,ifnR:280,ifnCd:4,ifnDmg:35,ifnSpeed:950,ifnKb:260,feverAt:3,feverSpeed:1.3,feverSlow:.7,feverDrain:1.2,
+// interferon: a healthy cell that virus latches onto sends out an alarm ring, then rests; each alarm also charges backup
+const PW={poisonDps:12,poisonMax:3,poisonTime:4,popR:75,popDmg:30,popDelay:.07,popKb:220,cloneEvery:15,cloneTime:6,ifnR:280,ifnCd:4,ifnDmg:35,ifnSpeed:950,ifnKb:260,ifnCharge:5,feverAt:3,feverSpeed:1.3,feverSlow:.7,feverDrain:1.2,
   memNeed:40,memK:1.4,rageK:.1,rageMax:5,rageTime:1.5,twinGap:.06,squadK:2,shockR:300,shockPush:700,sentR:110,sentCd:.5,
   migDash:3,migDist:1.3,trailLife:1,trailW:10,exhaustAt:10,
   faslRange:110,faslArc:2.44};
@@ -442,8 +442,8 @@ function auraK(){const B=S.boss,s=B&&B.sym;if(!s||s.k!=='fatigue'||B.dead||S.com
 // ----- tendrils: each one plugs into a neuron and drains the brain until it is cut -----
 function newTend(K,hp){const T={c:null,hp,max:hp,cut:false,regrow:0,grow:0,flash:0,seed:Math.random()*7};plug(K,T);return T}
 // a neuron about 300 px away (a dead one's scar will do), in a direction this body's other tendrils don't use, and not one another tendril has
-// interferon: a cell under attack sends out a ring that hurts virus, then rests
-function alarm(a){a.ifnCd=PW.ifnCd;a.ifnT=.5;const g={x:a.x,y:a.y,r:30,hit:new Set()};S.alarms.push(g);S.texts.push({x:a.x,y:a.y-46,s:'alarm!',t:.8,good:true});sfx('whoosh');return g}
+// interferon: a cell under attack sends out a ring that hurts virus, then rests; the alarm calls for help, so it charges backup
+function alarm(a){a.ifnCd=PW.ifnCd;a.ifnT=.5;const was=S.charge;addCharge(PW.ifnCharge);if(S.charge>was)S.bkPulse=.45;const g={x:a.x,y:a.y,r:30,hit:new Set()};S.alarms.push(g);S.texts.push({x:a.x,y:a.y-46,s:'alarm!',t:.8,good:true});sfx('whoosh');return g}
 function plug(K,T){
   const used=new Set(),dirs=[];
   for(const Q of allBodies())for(const U of Q.tend)if(U!==T&&!U.cut&&U.c){used.add(U.c);if(Q===K)dirs.push(Math.atan2(U.c.y-K.y,U.c.x-K.x))}
@@ -1473,7 +1473,7 @@ function step(dt){
   for(const q of S.slashes)q.t-=dt;S.slashes=S.slashes.filter(q=>q.t>0);
   if(S.multiT>0){S.multiT-=dt;if(S.multiT<=0){const n=S.multi;S.multi=0;if(n>=3)shout(LINES.multi(n),{pri:1,size:n>=5?66:56,col:n>=5?'#ffb3c1':'#ffffff'})}}
   if(S.shout){S.shout.t-=dt;if(S.shout.t<=0)S.shout=null}
-  S.shake*=Math.pow(.0009,dt);S.flash=Math.max(0,S.flash-dt);if(S.banner){S.banner.t-=dt;if(S.banner.t<=0)S.banner=null}
+  S.shake*=Math.pow(.0009,dt);S.flash=Math.max(0,S.flash-dt);if(S.bkPulse>0)S.bkPulse-=dt;if(S.banner){S.banner.t-=dt;if(S.banner.t<=0)S.banner=null}
   if(touch.slashHeld&&p.slash<=0)slash(true);
   if(p.hp<=0){p.hp=0;stageEnd(false,'cell')}else if(S.organ<=0){S.organ=0;stageEnd(false,'organ')}
 }
@@ -2387,6 +2387,7 @@ function hud(){
   // backup: a cell that fills with charge and glows when it's ready to call
   const bx=240,by=66,bk=S.charge/BACKUP.need,bpath=()=>blobPath(cx,bx,by,23,S.t*2,.09,5);
   if(ready)glow(cx,bx,by,46+5*Math.sin(S.t*6),'130,210,255',.4);
+  if(S.bkPulse>0){const k=S.bkPulse/.45;glow(cx,bx,by,48,'165,243,208',k*.7);glowArc(bx,by,27+(1-k)*16,0,TAU,'165,243,208',3,k)}
   liquid(bpath,bx,by,50,bk,'#c8f0ff','#3a9eea');membrane(bpath,ready?'225,248,255':'200,236,255');
   cx.fillStyle='rgba(24,60,100,.5)';cx.beginPath();cx.ellipse(bx-6,by-4,8,6.5,.3,0,TAU);cx.fill();
   num(ready?'go':Math.floor(bk*100),bx,by+5,'#fff',13,'center');
@@ -2461,6 +2462,7 @@ function touchButtons(ready){
   if(maxDash()>1)for(let i=0;i<maxDash();i++){cx.globalAlpha=i<p.dch?1:.3;blit(softDot('#9dffb8'),Bt.dash.x-(maxDash()-1)*6+i*12,Bt.dash.y+Bt.dash.r*.5,.7)}cx.globalAlpha=1;
   const b=Bt.backup,bk=S.charge/BACKUP.need,bpath=()=>{cx.beginPath();cx.arc(b.x,b.y,b.r,0,TAU)};
   if(ready)glow(cx,b.x,b.y,b.r*1.7+4*Math.sin(S.t*6),'130,210,255',.4);
+  if(S.bkPulse>0){const k=S.bkPulse/.45;glow(cx,b.x,b.y,b.r*1.8,'165,243,208',k*.7);glowArc(b.x,b.y,b.r*(1.1+(1-k)*.6),0,TAU,'165,243,208',3,k)}
   liquid(bpath,b.x,b.y,b.r*2,bk,'rgba(200,240,255,.7)','rgba(58,158,234,.7)');membrane(bpath,ready?'225,248,255':'190,228,255',ready?.9:.5);
   note('backup',b.x,b.y+5,ready?'#ffffff':'rgba(233,250,255,.6)',Math.round(b.r*.4),'center');
 }
