@@ -42,6 +42,8 @@ button:hover{transform:translateY(-1px);box-shadow:0 0 0 1.5px rgba(235,255,240,
 button.quiet{background:rgba(255,255,255,.03);color:#ffe6ed;box-shadow:0 0 0 1.5px rgba(255,214,226,.36),0 0 16px rgba(255,150,180,.12)}
 button.quiet:hover{box-shadow:0 0 0 1.5px rgba(255,224,232,.6),0 0 22px rgba(255,150,180,.25)}
 button:focus-visible{outline:2px solid #fff;outline-offset:4px}
+button.small-btn{font-size:16px;padding:9px 20px 10px;min-height:40px;margin-top:4px}
+button[aria-pressed="false"]{color:rgba(255,230,237,.6)}
 .stats{display:grid;grid-template-columns:auto auto;justify-content:start;gap:4px 28px;margin:4px 0 20px;font-variant-numeric:tabular-nums}
 .stats span{font:italic 15px/1.5 var(--serif);color:rgba(255,212,224,.72)}
 .stats b{font:600 16px/1.5 var(--sans);color:#fff}
@@ -121,6 +123,7 @@ button.opt:disabled{opacity:.45;cursor:default}
     <h2 id="psTitle"></h2>
     <p id="psText"></p>
     <div class="row"><button id="psGo">Resume</button><button class="quiet" id="psRestart">Restart stage</button><button class="quiet" id="psQuit">Quit to title</button></div>
+    <div class="row"><button class="quiet small-btn" id="psSound" aria-pressed="true">Sound: on</button></div>
     <p class="small" id="psNote" style="margin-top:14px"></p>
   </div>
 </div>
@@ -1190,6 +1193,7 @@ function pauseGame(){
 }
 function resumeGame(){if(!S||!S.pauseMenu)return;S.pauseMenu=false;S.paused=false;show(null)}
 $('psGo').onclick=resumeGame;
+$('psSound').onclick=()=>setMuted(!muted);
 $('psRestart').onclick=()=>{const i=S.stage;S.playing=false;show(null);startStage(i)};
 $('psQuit').onclick=()=>{S=null;refreshStart();show('start')};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseGame()});
@@ -1205,8 +1209,12 @@ function tone(type,f1,f2,dur,vol,delay){
   o.type=type;o.frequency.setValueAtTime(f1,now);o.frequency.exponentialRampToValueAtTime(f2,now+dur);
   g.gain.setValueAtTime(vol,now);g.gain.exponentialRampToValueAtTime(.0001,now+dur);o.start(now);o.stop(now+dur+.02);
 }
+// sound on or off, kept between visits
+let muted=(()=>{try{return localStorage.getItem('fuckcovid.mute')==='1'}catch(e){return false}})();
+function setMuted(m){muted=m;try{localStorage.setItem('fuckcovid.mute',m?'1':'0')}catch(e){}$('psSound').textContent=m?'Sound: off':'Sound: on';$('psSound').setAttribute('aria-pressed',String(!m))}
+setMuted(muted);
 function sfx(k){
-  if(!audio)return;const now=audio.currentTime;if(lastS[k]&&now-lastS[k]<.03)return;lastS[k]=now;
+  if(!audio||muted)return;const now=audio.currentTime;if(lastS[k]&&now-lastS[k]<.03)return;lastS[k]=now;
   const c=S?S.combo:0;
   ({swish:()=>tone('triangle',520,180,.08,.06),dash:()=>tone('sawtooth',220,90,.14,.07),hit:()=>tone('square',300,200,.05,.05),
     pop:()=>tone('square',180+Math.min(600,c*18),60,.12,.09),hurt:()=>tone('sawtooth',120,50,.2,.1),big:()=>tone('triangle',440,880,.3,.1),
