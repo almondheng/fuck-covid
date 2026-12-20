@@ -20,9 +20,9 @@ Each area has 2 waves. When an area is clear, a passage opens and you walk into 
 
 | Power-up | What it does |
 |---|---|
-| Perforin | Your hits poison virions and factories (up to 3 stacks, 4 s, 8 damage a second each). |
+| Perforin | Every virion you kill pops a moment later, hurting virus within 75 px (30 damage). A virion the pop kills pops too, so packed swarms go off in chain reactions. Your hits also poison factories and Long COVID (up to 3 stacks, 4 s, 12 damage a second each). |
 | Clonal expansion | Every 15-kill combo spawns a clone T cell that copies your slashes for 6 s. |
-| Interferon | Killing a factory makes cells nearby resist latching (2.5x longer) for 8 s. |
+| Interferon | When a virion latches onto a healthy cell, the cell sounds an alarm: the virion dies and a ring runs out 280 px, hurting every virion it passes (35 damage). Each cell then rests for 4 s. A neuron with a Long COVID tendril in it counts as under attack too, and the rings also hurt Long COVID and its tendrils. |
 | Fever | While 3 or more factories are up, you move 30% faster and virus 30% slower, but the organ loses 1.2 health a second (at most 15 in the whole boss fight). |
 | Memory T cells | Once you've killed 40 of a variant, you hit it 40% harder for the rest of the campaign. Against Long COVID, once you've killed 40 of every variant. |
 | Fas ligand | Your slash reaches 110 px instead of 85, and sweeps 140° instead of 105°. |
