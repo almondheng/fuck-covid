@@ -56,6 +56,6 @@ It plays as one campaign: your score, backup charge, vaccine, power-ups and evol
 
 Notes are in italic serif, and hints sit next to the thing they point at. The screens speak the same way: serif titles, glowing membrane buttons, and each pick shown as a little specimen.
 
-Controls: WASD to move, mouse to aim, click or J to slash, right click or Shift to dash strike, E (or Q, L, middle click) to call backup. On touch: drag on the left to move, and use the slash, dash and backup buttons on the right (hold slash to keep slashing).
+Controls: WASD to move, mouse to aim, click or J to slash, right click or Shift to dash strike, E (or Q, L, middle click) to call backup, Esc or P to pause. On touch: drag on the left to move, and use the slash, dash and backup buttons on the right (hold slash to keep slashing); the small button by the score pauses. The game also pauses when you leave the page. From the pause screen you can resume, restart the stage, or quit to the title (both start the stage over).
 
 Single file: open `index.html` in a browser. No dependencies.

@@ -79,7 +79,7 @@ button.opt:disabled{opacity:.45;cursor:default}
     <div class="ticker"><span>Lockdown announced · Streets empty · Graduation cancelled · Stay home · Shops shut · Stay home ·</span></div>
     <p>You graduated into an empty world. Now the virus is inside, and this time you get to hit back.</p>
     <p class="small">You are a killer T cell. Virus rides the body's currents toward healthy cells. Slash it off before it gets in; a cell it gets into becomes a factory that bursts out more virus until you kill it. Chain kills to keep your combo alive.</p>
-    <p class="small"><kbd>WASD</kbd> move · <kbd>mouse</kbd> aim · <kbd>click</kbd> or <kbd>J</kbd> slash · <kbd>right click</kbd> or <kbd>Shift</kbd> dash strike · <kbd>E</kbd> call backup<br>Touch: drag on the left to move. Buttons on the right slash, dash and call backup (hold slash to keep slashing).</p>
+    <p class="small"><kbd>WASD</kbd> move · <kbd>mouse</kbd> aim · <kbd>click</kbd> or <kbd>J</kbd> slash · <kbd>right click</kbd> or <kbd>Shift</kbd> dash strike · <kbd>E</kbd> call backup · <kbd>Esc</kbd> or <kbd>P</kbd> pause<br>Touch: drag on the left to move. Buttons on the right slash, dash and call backup (hold slash to keep slashing). The small button by the score pauses.</p>
     <div class="row"><button id="play">Fight back</button><button class="quiet" id="cont" hidden></button></div>
   </div>
 </div>
@@ -112,6 +112,16 @@ button.opt:disabled{opacity:.45;cursor:default}
     <p id="endText"></p>
     <div class="stats" id="endStats"></div>
     <div class="row"><button id="endGo"></button><button class="quiet" id="endBack">Back to start</button></div>
+  </div>
+</div>
+
+<div class="screen" id="pauseScr" hidden>
+  <div class="card">
+    <div class="date">Paused</div>
+    <h2 id="psTitle"></h2>
+    <p id="psText"></p>
+    <div class="row"><button id="psGo">Resume</button><button class="quiet" id="psRestart">Restart stage</button><button class="quiet" id="psQuit">Quit to title</button></div>
+    <p class="small" id="psNote" style="margin-top:14px"></p>
   </div>
 </div>
 
@@ -339,7 +349,7 @@ function startStage(i){
      organ:ORGAN_MAX,alv:[],graph:null,
      v:[],bub:[],bubWave:0,parts:[],splats:[],texts:[],slashes:[],streaks:[],allies:[],shots:[],nets:[],drops:[],
      charge:RUN.charge,frags:0,vax:RUN.vax,own:new Set([...(RUN.pows||[]),...(RUN.evos||[])]),killsBy:{...(RUN.killsBy||{})},
-     zaps:[],trails:[],rings:[],rage:0,rageT:0,twin:null,clone:null,cloneNext:PW.cloneEvery,fever:false,feverUsed:0,boss:null,fog:[],paused:false,gotEvos:[],
+     zaps:[],trails:[],rings:[],rage:0,rageT:0,twin:null,clone:null,cloneNext:PW.cloneEvery,fever:false,feverUsed:0,boss:null,fog:[],paused:false,pauseMenu:false,gotEvos:[],
      combo:0,comboT:0,best:0,kills:0,score:0,shake:0,stop:0,flash:0,banner:null};
   for(const k of STAGES[i].variants)if(fresh(k))S.vax*=ESCAPE[k];
   S.vax0=S.vax;S.p.dch=maxDash();
@@ -559,7 +569,9 @@ function nextWave(){
 }
 
 // ================= input =================
-addEventListener('keydown',e=>{keys[e.code]=true;if(!S||!S.playing||S.paused)return;
+addEventListener('keydown',e=>{keys[e.code]=true;
+  if(e.code==='Escape'||e.code==='KeyP'){if(S&&S.pauseMenu){e.preventDefault();resumeGame();return}if(S&&S.playing&&!S.paused){e.preventDefault();pauseGame();return}}
+  if(!S||!S.playing||S.paused)return;
   if(e.code==='KeyJ'||e.code==='Space'){e.preventDefault();slash()}
   if(e.code==='ShiftLeft'||e.code==='ShiftRight'||e.code==='KeyK')dash();
   if(e.code==='KeyE'||e.code==='KeyL'||e.code==='KeyQ')callBackup()});
@@ -574,6 +586,7 @@ cv.addEventListener('pointerdown',e=>{
   ensureAudio();if(!S||!S.playing)return;
   if(e.pointerType==='touch'){
     touch.seen=true;const B=buttons();
+    if(PB&&Math.hypot(e.clientX-PB.x,e.clientY-PB.y)<PB.r+16){pauseGame();return}
     if(inBtn(B.backup,e.clientX,e.clientY)){callBackup();return}
     if(inBtn(B.dash,e.clientX,e.clientY)){dash(false);return}
     if(inBtn(B.slash,e.clientX,e.clientY)){touch.btn=e.pointerId;touch.slashHeld=true;slash(true);return}
@@ -1077,7 +1090,7 @@ function titleScene(){
 }
 // ================= screens: 2020 story between stages =================
 let scr='start';
-function show(id){scr=id;for(const s of['start','cardScr','pickScr','end'])$(s).hidden=s!==id}
+function show(id){scr=id;for(const s of['start','cardScr','pickScr','end','pauseScr'])$(s).hidden=s!==id}
 function refreshStart(){const sv=store.get(),b=$('cont');if(sv>0&&sv<STAGES.length){b.hidden=false;b.textContent=`Continue: ${STAGES[sv].name}`}else b.hidden=true}
 function showCard(i){
   const st=STAGES[i],vs=st.variants.map(k=>VARS[k].name).join(' and ');
@@ -1165,6 +1178,21 @@ function stageEnd(won,why){
   }
   setTimeout(()=>{show('end');$('endGo').focus({preventScroll:true})},won?600:900);
 }
+// pause: Esc or P, the disc by the score on touch, or leaving the page. Restart and quit start the stage over,
+// as a loss does: nothing from this attempt carries
+function pauseGame(){
+  if(!S||!S.playing||S.paused)return;S.paused=true;S.pauseMenu=true;
+  touch.slashHeld=false;touch.moveId=touch.actId=touch.btn=null;touch.vx=touch.vy=0;for(const k in keys)keys[k]=false;
+  const st=STAGE(),A=AREA();$('psTitle').textContent=`${st.name} · ${A.name}`;
+  $('psText').textContent=`${st.organ} at ${Math.round(Math.max(0,S.organ)/ORGAN_MAX*100)}% · your T cell at ${Math.round(Math.max(0,S.p.hp)/P.hp*100)}%`+(A.boss?'':` · wave ${Math.max(1,S.wave)} of ${WAVES()}`);
+  $('psNote').textContent=st.boss?'Restarting or quitting starts the brain over from the warm-up.':'Restarting or quitting starts this stage over.';
+  show('pauseScr');$('psGo').focus({preventScroll:true});
+}
+function resumeGame(){if(!S||!S.pauseMenu)return;S.pauseMenu=false;S.paused=false;show(null)}
+$('psGo').onclick=resumeGame;
+$('psRestart').onclick=()=>{const i=S.stage;S.playing=false;show(null);startStage(i)};
+$('psQuit').onclick=()=>{S=null;refreshStart();show('start')};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseGame()});
 $('play').onclick=()=>{ensureAudio();RUN=newRun();runStore.set(RUN);store.set(0);refreshStart();showCard(0)};
 $('cont').onclick=()=>{ensureAudio();RUN=runStore.get();showPick(store.get())};
 $('endBack').onclick=()=>{S=null;refreshStart();show('start')};
@@ -1580,7 +1608,7 @@ function organDetail(id,x,y,s,rgbs){
   else{c.lineWidth=1.3;c.moveTo(x,y-15*s);c.lineTo(x,y+13*s);for(const d of [-1,1]){c.moveTo(x+d*6*s,y-12*s);c.bezierCurveTo(x+d*14*s,y-8*s,x+d*8*s,y,x+d*16*s,y+2*s);c.moveTo(x+d*5*s,y+4*s);c.bezierCurveTo(x+d*10*s,y+10*s,x+d*16*s,y+6*s,x+d*19*s,y+10*s)}}
   c.stroke();c.restore();
 }
-let HK=1;
+let HK=1,PB=null;
 function hud(){
   HK=Math.max(.6,Math.min(1.1,Math.min(innerWidth/1200,innerHeight/750)*1.08));
   cx.setTransform(dpr*HK,0,0,dpr*HK,0,0);cx.k=dpr*HK;
@@ -1632,7 +1660,11 @@ function hud(){
     top(B.phase===1?`Long COVID is hiding · destroy its reservoirs (${left} left)`:B.phase===2?'dash through the tendril · cut seeds off before they take root':auraK()<1?'exhausted · build a 5 combo to shake it off':'exhaustion aura · keep your combo at 5+ near Long COVID','#d6cbff')}
   else if(S.fog.length)top('brain fog hides virus'+(S.vax>0?' · your vaccine shows its outline':''),'#d6cbff');
   // score, and the combo as a row of beads that drain as it times out
-  num((RUN.score+S.score).toLocaleString('en-US'),VW-30,64,'#fff',38,'right');
+  const sc=(RUN.score+S.score).toLocaleString('en-US');num(sc,VW-30,64,'#fff',38,'right');
+  // on touch, a small pause disc just left of the score
+  PB=null;if(touch.seen){tmc.font=`600 38px ${SANS}`;const px=VW-30-tmc.measureText(sc).width-38,py=51,pr=21;
+    glow(cx,px,py,pr*1.7,'255,214,226',.14);cx.fillStyle='rgba(24,8,14,.6)';cx.beginPath();cx.arc(px,py,pr,0,TAU);cx.fill();membrane(()=>{cx.beginPath();cx.arc(px,py,pr,0,TAU)},'255,214,226',.6);
+    cx.fillStyle='rgba(255,232,240,.9)';rr(px-7,py-8,5,16,2.5);cx.fill();rr(px+2,py-8,5,16,2.5);cx.fill();PB={x:px*HK,y:py*HK,r:pr*HK}}
   if(S.combo>=2){const gold=S.combo>=25,k=S.comboT/COMBO_TIME,n=Math.min(10,S.combo),col=gold?'#ffe08a':'#b9ffc9',sz=Math.min(30,17+S.combo*.4);
     note('combo',VW-30,92,gold?'#ffe7a8':'rgba(200,255,215,.8)',15,'right');num('×'+S.combo,VW-84,92,col,sz,'right',700);
     for(let i=0;i<n;i++){const lit=(n-i)/n<=k+1e-6;cx.globalAlpha=lit?1:.22;blit(softDot(col),VW-36-i*11,106,.65)}cx.globalAlpha=1}
