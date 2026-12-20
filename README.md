@@ -56,7 +56,7 @@ Backup fights it too. Each cell has a boss move, and one call takes about 8% of 
 Beating it shows the ending card and starts a new campaign. Losing retries the whole brain stage, warm-up included.
 
 **2020 chaos.** Three things keep the fights unhinged:
-- **The announcer.** A sweary voice shouts over the fight: combo milestones ("FUCK YEAH" at 10, "PANDEMIC CANCELLED" at 100), multi-kills, closed factories, a lost combo, getting hurt. The line punches in on screen while a gravelly synth voice babbles it in angry gibberish, one grunt per syllable with the line's own vowels, hisses and clicks (breaking news gets a calmer anchor voice). The sound toggle mutes it too.
+- **The announcer.** Sweary lines punch in big on screen over the fight: combo milestones ("FUCK YEAH" at 10, "PANDEMIC CANCELLED" at 100), multi-kills, closed factories, a lost combo, getting hurt. There's no voice, just the text and a hit of sound.
 - **Junk drops.** A factory you kill drops panic-bought junk 40% of the time (20% for a backup cell's kill), and so does every 30 combo. Walk over it to set it off.
 
 | Junk | What it does |
@@ -64,6 +64,7 @@ Beating it shows the ending card and starts a new campaign. Losing retries the w
 | Toilet paper | 3 rolls bounce around the organ for 4.5 s, unrolling a ribbon that cuts through virus. |
 | Hand sanitizer | A ring sweeps the screen and kills 99.9% of virus: one lucky virion survives, labelled "the 0.1%". It also takes 60% off every factory (and 6% off Long COVID). |
 | Zoom call | The screen splits into a 3x3 call grid for 7 s, with a copy of your T cell in each square that slashes virus there. |
+| Face mask | Every healthy cell gets a mask for 10 s. Virions bounce off and can't latch on (any already latched get knocked off), and in the boss fight Long COVID's seeds can't take root. |
 
 - **Breaking news.** Up to twice a stage (never in the boss fight), a news ticker cuts in with an event, each one at most once a stage:
 
