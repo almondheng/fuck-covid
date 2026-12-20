@@ -168,6 +168,8 @@ const FACTORY={hp:110,first:5,cycle:6.5,swarm:4,throw:440,regrow:15,infect:2,bur
 const COMBO_TIME=2.4,ORGAN_MAX=100,WAVES_PER_AREA=2,EXIT_R=80,TRANS_TIME=.7;
 // backup: kills charge the meter; one call brings every backup cell unlocked so far, each doing its real job
 const BACKUP={need:100,time:6,factoryCharge:10};
+// backup against Long COVID: each cell has a boss move; a call takes about 8% of its health (the vaccine only makes them stay longer)
+const BB={macBite:18,macGap:.25,macSpeed:240,netShare:.5,netDmg:50,netTime:3,netSlow:.4,abEvery:3,abDmg:4,coatK:1.25,coatTime:4,nkDps:60};
 const ALLIES={
   macrophage:{name:'Macrophage',job:'a huge cell that engulfs virus whole'},
   neutrophil:{name:'Neutrophils',job:'a fast swarm that throws sticky nets which trap and kill virus'},
@@ -413,6 +415,7 @@ function hitBoss(dmg,ang,who){
   // who: 'you' (slash, dash, clone), 'ally', 'poison'
   if(!bossUp())return false;const B=S.boss;
   if(who!=='ally')dmg*=bossMemK();
+  if(B.coatT>0)dmg*=BB.coatK;
   if(who==='you'){
     if(has('perforin')){B.psn=Math.min(PW.poisonMax,B.psn+1);B.psnT=PW.poisonTime}
     B.flash=.08;sfx('hit');S.shake=Math.max(S.shake,8);addCharge(BOSS.hitCharge);if(S.combo>0)S.comboT=COMBO_TIME;S.score+=Math.round(dmg*.2);
@@ -450,7 +453,8 @@ function bossStep(dt){
   if(B.emerge>0){B.emerge-=dt;return false}
   // drift between points in the tissue
   if(!B.wx||Math.hypot(B.wx-B.x,B.wy-B.y)<40){B.wx=rnd(220,980);B.wy=rnd(170,560)}
-  const sp=BOSS.speed[B.phase],dx=B.wx-B.x,dy=B.wy-B.y,d=Math.hypot(dx,dy)||1;
+  if(B.netT>0)B.netT-=dt;if(B.coatT>0)B.coatT-=dt;
+  const sp=BOSS.speed[B.phase]*(B.netT>0?BB.netSlow:1),dx=B.wx-B.x,dy=B.wy-B.y,d=Math.hypot(dx,dy)||1;
   B.vx+=(dx/d*sp-B.vx)*Math.min(1,dt*1.5);B.vy+=(dy/d*sp-B.vy)*Math.min(1,dt*1.5);B.x+=B.vx*dt;B.y+=B.vy*dt;
   if(B.psnT>0){B.psnT-=dt;hitBoss(PW.poisonDps*B.psn*dt,0,'poison');if(B.dead)return false;if(B.psnT<=0)B.psn=0}
   // touching it hurts; you can dash through it
@@ -852,18 +856,26 @@ function stepAllies(dt){
     if(a.in>0){a.in-=dt;a.x+=a.vx*dt;a.y+=a.vy*dt;a.vx*=.86;a.vy*=.86;
       if(a.in<=0){S.shake=Math.max(S.shake,10);for(let i=0;i<16;i++){const b=Math.random()*7;S.parts.push({x:a.x,y:a.y,vx:Math.cos(b)*260,vy:Math.sin(b)*260,r:4,t:.4,max:.4,c:'#bfe8ff'})}}
       continue}
-    let tx=null,ty=null,sp=0;
+    let tx=null,ty=null,sp=0;a.onBoss=false;
     if(a.id==='macrophage'){
       // engulfs whatever virus it reaches, a gulp at a time
       const v=nearestFree(a.x,a.y);if(v){tx=v.x;ty=v.y}sp=170;
+      // against Long COVID it goes for the boss and takes bites out of it
+      if(bossUp()){const B=S.boss;tx=B.x;ty=B.y;sp=BB.macSpeed;a.onBoss=true;a.bite=(a.bite||0)-dt;
+        if(a.bite<=0&&Math.hypot(B.x-a.x,B.y-a.y)<a.r+B.r+8){a.bite=BB.macGap;a.gulp=.15;hitBoss(BB.macBite,0,'ally');bossBits(B,a,'#a78bfa')}}
       a.eat-=dt;if(a.eat<=0)for(const v of S.v)if(!v.dead&&Math.hypot(v.x-a.x,v.y-a.y)<a.r+v.r){allyKill(v);a.eat=.12;a.gulp=.15;break}
       a.gulp=Math.max(0,(a.gulp||0)-dt);
     }else if(a.id==='neutrophil'){
       // darts at a virion, then bursts into a net that kills what's close and traps what's near
-      if(!a.goal||a.goal.dead)a.goal=nearestFree(a.x+rnd(-200,200),a.y+rnd(-200,200));
-      if(a.goal){tx=a.goal.x;ty=a.goal.y}sp=380;a.fuse-=dt;
-      if(a.fuse<=0||(a.goal&&Math.hypot(a.goal.x-a.x,a.goal.y-a.y)<26)){
+      if(a.bossy==null)a.bossy=Math.random()<BB.netShare;
+      const B=bossUp()&&a.bossy?S.boss:null;
+      if(B)a.goal=null;else if(!a.goal||a.goal.dead)a.goal=nearestFree(a.x+rnd(-200,200),a.y+rnd(-200,200));
+      const g=B||a.goal,gd=g?Math.hypot(g.x-a.x,g.y-a.y):1e9;
+      if(g){tx=g.x;ty=g.y}sp=380;a.fuse-=dt;
+      if(a.fuse<=0||(g&&gd<(B?B.r+10:26))){
         const kr=70*(1+.2*S.vax),tr=150*(1+.2*S.vax);
+        // a net on Long COVID hurts it and slows it down
+        if(bossUp()){const L=S.boss;if(Math.hypot(L.x-a.x,L.y-a.y)<L.r+kr){hitBoss(BB.netDmg,0,'ally');if(!(L.netT>0))S.texts.push({x:L.x,y:L.y-L.r-24,s:'netted · slowed',t:1});L.netT=BB.netTime;L.netSeed=Math.random()*7}}
         for(const v of S.v){const d=Math.hypot(v.x-a.x,v.y-a.y);if(d<kr)allyKill(v);else if(d<tr){v.trap=3;v.latch=null}}
         S.nets.push({x:a.x,y:a.y,r:tr,t:3,seed:Math.random()*7});a.life=0;S.shake=Math.max(S.shake,8);sfx('net');
       }
@@ -871,25 +883,35 @@ function stepAllies(dt){
       // stays near you and fires antibodies at virions that aren't coated yet
       const ang=S.t*.8+a.max;tx=p.x+Math.cos(ang)*90;ty=p.y+Math.sin(ang)*90;sp=280;
       if(a.cd<=0){let b=null,bd=520;for(const v of S.v){if(v.dead||v.tagged)continue;const d=Math.hypot(v.x-a.x,v.y-a.y);if(d<bd){bd=d;b=v}}
+        // against Long COVID, every few shots (or when no virion is in range) go at it, to coat it in antibodies
+        if(bossUp()){a.shotN=(a.shotN||0)+1;if(!b||a.shotN%BB.abEvery===0)b=S.boss}
         if(b){const g=Math.atan2(b.y-a.y,b.x-a.x);S.shots.push({x:a.x,y:a.y,vx:Math.cos(g)*720,vy:Math.sin(g)*720,t:.9,a:g});a.cd=.16;sfx('shot')}}
     }else if(a.id==='nk'){
       // hunts infected cells first; with none left it goes for virions latched onto cells, then any virion
       let f=null,fd=1e9;for(const c of S.alv)if(c.state==='infected'){const d=Math.hypot(c.x-a.x,c.y-a.y);if(d<fd){fd=d;f=c}}
       sp=290;
-      if(f){tx=f.x;ty=f.y;if(fd<a.r+FACTORY.r+6){hitFactory(f,80*dmgK()*dt,0,true);a.zap=(a.zap||0)+dt;if(Math.random()<dt*20)S.parts.push({x:f.x+rnd(-30,30),y:f.y+rnd(-30,30),vx:0,vy:-60,r:3,t:.3,max:.3,c:'#e0b3ff'})}}
-      else if(bossUp()){const B=S.boss;tx=B.x;ty=B.y;if(Math.hypot(B.x-a.x,B.y-a.y)<a.r+B.r+6)hitBoss(40*dmgK()*dt,0,'ally')}
+      // against Long COVID it goes for the boss first
+      if(bossUp()){const B=S.boss;tx=B.x;ty=B.y;a.onBoss=true;if(Math.hypot(B.x-a.x,B.y-a.y)<a.r+B.r+6){hitBoss(BB.nkDps*dt,0,'ally');if(Math.random()<dt*12)bossBits(B,a,'#e0b3ff')}}
+      else if(f){tx=f.x;ty=f.y;if(fd<a.r+FACTORY.r+6){hitFactory(f,80*dmgK()*dt,0,true);a.zap=(a.zap||0)+dt;if(Math.random()<dt*20)S.parts.push({x:f.x+rnd(-30,30),y:f.y+rnd(-30,30),vx:0,vy:-60,r:3,t:.3,max:.3,c:'#e0b3ff'})}}
       else{let v=null,vd=1e9;for(const w of S.v){if(w.dead)continue;const d=Math.hypot(w.x-a.x,w.y-a.y)*(w.latch?.4:1);if(d<vd){vd=d;v=w}}
         if(v){tx=v.x;ty=v.y;if(Math.hypot(v.x-a.x,v.y-a.y)<a.r+v.r)allyKill(v)}}
     }
     if(tx!==null){const dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy)||1;a.vx+=(dx/d*sp-a.vx)*Math.min(1,dt*5);a.vy+=(dy/d*sp-a.vy)*Math.min(1,dt*5)}
     else{a.vx*=.9;a.vy*=.9}
-    a.x+=a.vx*dt;a.y+=a.vy*dt;a.x=Math.max(a.r,Math.min(W-a.r,a.x));a.y=Math.max(a.r,Math.min(H-a.r,a.y));
+    a.x+=a.vx*dt;a.y+=a.vy*dt;
+    // the cells biting Long COVID stay at its edge rather than sitting on top of it
+    if(a.onBoss){const B=S.boss,dx=a.x-B.x,dy=a.y-B.y,d=Math.hypot(dx,dy)||1,m=B.r+a.r*.6;if(d<m){a.x=B.x+dx/d*m;a.y=B.y+dy/d*m}}
+    a.x=Math.max(a.r,Math.min(W-a.r,a.x));a.y=Math.max(a.r,Math.min(H-a.r,a.y));
   }
   S.allies=S.allies.filter(a=>a.life>0);
-  for(const s of S.shots){s.t-=dt;s.x+=s.vx*dt;s.y+=s.vy*dt;for(const v of S.v)if(!v.dead&&!v.tagged&&Math.hypot(v.x-s.x,v.y-s.y)<v.r+6){v.tagged=true;v.latch=null;s.t=0;S.texts.push({x:v.x,y:v.y-20,s:'neutralised',t:.6});break}}
+  for(const s of S.shots){s.t-=dt;s.x+=s.vx*dt;s.y+=s.vy*dt;
+    if(bossUp()){const B=S.boss;if(Math.hypot(B.x-s.x,B.y-s.y)<B.r+6){s.t=0;hitBoss(BB.abDmg,0,'ally');
+      if(!(B.coatT>0))S.texts.push({x:B.x,y:B.y-B.r-44,s:'coated · takes 25% more',t:1.2});B.coatT=BB.coatTime;continue}}
+    for(const v of S.v)if(!v.dead&&!v.tagged&&Math.hypot(v.x-s.x,v.y-s.y)<v.r+6){v.tagged=true;v.latch=null;s.t=0;S.texts.push({x:v.x,y:v.y-20,s:'neutralised',t:.6});break}}
   S.shots=S.shots.filter(s=>s.t>0);
   for(const n of S.nets)n.t-=dt;S.nets=S.nets.filter(n=>n.t>0);
 }
+function bossBits(B,a,c){const g=Math.atan2(a.y-B.y,a.x-B.x);for(let i=0;i<4;i++){const d=g+rnd(-.8,.8),sp=rnd(80,240);S.parts.push({x:B.x+Math.cos(g)*B.r*.9,y:B.y+Math.sin(g)*B.r*.9,vx:Math.cos(d)*sp,vy:Math.sin(d)*sp,r:rnd(2,5),t:.4,max:.4,c})}}
 function nearestFree(x,y){let b=null,bd=1e9;for(const v of S.v){if(v.dead)continue;const d=Math.hypot(v.x-x,v.y-y);if(d<bd){bd=d;b=v}}return b}
 
 // ================= unhinged: the announcer, 2020 junk, breaking news =================
@@ -1841,6 +1863,13 @@ function drawBoss(B){
   virus3(B.x,B.y,r,roll(B,B.x,B.y,BOSS.r,.25),B.flash>0?'#ffffff':'#3d2c55');
   glow(cx,B.x,B.y,r*.75,'190,160,255',.35+.12*Math.sin(B.t*5));
   if(B.psnT>0)glowArc(B.x,B.y,r+10,0,TAU,'157,255,106',2+B.psn,.7);
+  // netted by neutrophils: a net wrapped over it
+  if(B.netT>0){const nr=r+26,sd=B.netSeed||0;cx.strokeStyle=`rgba(225,240,255,${.6*Math.min(1,B.netT)})`;cx.lineWidth=1.8;cx.beginPath();
+    for(let i=0;i<12;i++){const a=sd+i*.524;cx.moveTo(B.x+Math.cos(a)*nr,B.y+Math.sin(a)*nr);cx.lineTo(B.x+Math.cos(a+2.4)*nr,B.y+Math.sin(a+2.4)*nr)}cx.stroke()}
+  // coated in antibodies by the B cell: little Ys stuck all round it
+  if(B.coatT>0){const al=Math.min(1,B.coatT*2);glowArc(B.x,B.y,r+6,0,TAU,'190,232,255',2,.5*al);cx.strokeStyle=`rgba(200,240,255,${.9*al})`;cx.lineWidth=2.2;cx.lineCap='round';cx.beginPath();
+    for(let i=0;i<14;i++){const a=i*.449+B.t*.25,x0=B.x+Math.cos(a)*(r+2),y0=B.y+Math.sin(a)*(r+2),x1=B.x+Math.cos(a)*(r+12),y1=B.y+Math.sin(a)*(r+12);
+      cx.moveTo(x0,y0);cx.lineTo(x1,y1);cx.moveTo(x1,y1);cx.lineTo(x1+Math.cos(a-.6)*7,y1+Math.sin(a-.6)*7);cx.moveTo(x1,y1);cx.lineTo(x1+Math.cos(a+.6)*7,y1+Math.sin(a+.6)*7)}cx.stroke()}
 }
 
 // ----- the vaccine bubble: a fat see-through bubble with a strand of mRNA inside -----

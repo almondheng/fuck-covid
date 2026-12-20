@@ -44,6 +44,15 @@ Each area has 2 waves. When an area is clear, a passage opens and you walk into 
 | 2. Fog | Long COVID (11,000 health) drifts through the brain. It shows a warning line, then lashes a tendril along it (14 damage). It fires seeds at healthy neurons; a seed that gets in makes a factory. It puffs out brain fog. Touching it hurts and knocks you back. | Slash it, step aside or dash through the lash, and cut seeds off before they take root. |
 | 3. Exhaustion | Below a third of its health it moves faster, lashes and seeds more often, and gives off an aura: near it, your T cell slows to 62% while your combo is under 5 (82% with Exhaustion resistance). | Keep a combo of 5 or more going and finish it. Hitting it keeps your combo alive. |
 
+Backup fights it too. Each cell has a boss move, and one call takes about 8% of its health (about 18% with IFN-γ's double squad):
+
+| Backup cell | Against Long COVID |
+|---|---|
+| Macrophage | Goes for it and takes bites out of it. |
+| Neutrophils | Half of them throw their net over it: a hit, and it's slowed to 40% for 3 s. |
+| B cell | Every few antibodies go at it and coat it: for 4 s it takes 25% more damage from everything, you included. |
+| NK cell | Goes for it before anything else. |
+
 Beating it shows the ending card and starts a new campaign. Losing retries the whole brain stage, warm-up included.
 
 **2020 chaos.** Three things keep the fights unhinged:
