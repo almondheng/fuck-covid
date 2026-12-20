@@ -58,7 +58,7 @@ button[aria-pressed="false"]{color:rgba(255,230,237,.6)}
 .kitItem i{font-style:italic;color:var(--muted)}
 #pHave{margin:16px 0 0;font:italic 14px/1.4 var(--serif);color:rgba(255,212,224,.6)}
 /* pick: each option is a specimen with a note beside it, not a box */
-.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:4px 16px;margin-top:6px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 16px;margin-top:6px}
 button.opt{display:grid;grid-template-columns:64px 1fr;column-gap:14px;align-items:start;align-content:start;width:100%;text-align:left;padding:12px 14px 12px 10px;border-radius:26px;min-height:0;
   font:14px/1.4 var(--sans);color:#ecdfe4;background:transparent;box-shadow:none;transform:none}
 button.opt:hover,button.opt:focus-visible{background:radial-gradient(70% 90% at 18% 45%,rgba(255,140,170,.16),rgba(255,140,170,0) 80%);box-shadow:none;outline:none}
@@ -74,7 +74,7 @@ button.opt:disabled{opacity:.45;cursor:default}
 /* phones in landscape: every option on one screen */
 @media (max-height:500px){.screen{padding:12px 18px}h1{font-size:44px}h2{font-size:28px}.ticker{margin:8px 0 10px;padding:6px 0}p{font-size:14px;margin:0 0 8px}
   #pickScr .card.wide{max-width:none}#pickScr h2{font-size:24px;margin:0 0 2px}#pickScr p{font-size:13px;margin:0 0 4px}
-  .opts{grid-template-columns:repeat(3,1fr);gap:2px 8px}button.opt{grid-template-columns:38px 1fr;column-gap:9px;padding:5px 8px 5px 4px;font-size:12px;line-height:1.25;border-radius:18px}
+  .opts{grid-template-columns:repeat(2,1fr);gap:2px 8px}button.opt{grid-template-columns:38px 1fr;column-gap:9px;padding:5px 8px 5px 4px;font-size:12px;line-height:1.25;border-radius:18px}
   .opt .ico{width:38px;height:38px}.opt b{font-size:15px;margin:0 0 1px}.opt .bio{font-size:10.5px;line-height:1.25;margin-top:2px}#pickScr #pHave{margin:4px 0 0;font-size:12px}
   #pauseScr .row{display:inline-flex;margin:4px 10px 0 0;vertical-align:middle}#pauseScr button.small-btn{margin-top:0}#psNote{margin-top:6px!important}#psKitH{margin:6px 0 0}.kit{grid-template-columns:repeat(3,1fr);gap:2px 8px;margin:2px 0 4px}.kitItem{grid-template-columns:28px 1fr;column-gap:7px;font-size:11px;line-height:1.2}.kitItem .ico{width:28px;height:28px}.kitItem b{font-size:13px}}
 @media (max-width:520px){h1{font-size:48px}h2{font-size:32px}}
@@ -168,7 +168,7 @@ const ALLIES={
 // spikeDrop/need sets how many spike cells it takes (1 for now; retune once more power-ups exist)
 // ================= picks between stages =================
 // power-ups: one chosen after each stage you clear. evolutions: one chosen the moment you're vaccinated or boosted
-// (the fight pauses); they make the T cell itself stronger. The player chooses from everything they don't have yet.
+// (the fight pauses); they make the T cell itself stronger. Each pick offers two you don't have yet, at random.
 const POWERS={
   perforin:  {name:'Perforin',bio:'The protein killer T cells use to punch holes in infected cells.',does:'Your hits poison virus and factories.'},
   clonal:    {name:'Clonal expansion',bio:'T cells copy themselves when they find their target.',does:'Every 15 combo, a clone fights beside you.'},
@@ -1138,12 +1138,14 @@ function fillPick(pool,opts,date,title,text,onPick,arm){
   if(arm)setTimeout(()=>{for(const b of box.children)b.disabled=false;box.firstChild.focus({preventScroll:true})},arm*1000);
   else box.firstChild.focus({preventScroll:true});
 }
-// after a stage: choose a power-up from everything you don't have yet
+// A or B: each pick offers two at random from the ones you don't have yet
+const two=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,2)};
+// after a stage: choose one of two power-ups you don't have yet
 function showPick(next){
   const pend=RUN.pending;
   if(!pend||(!pend.pow&&!pend.evo)){RUN.pending=null;runStore.set(RUN);showCard(next);return}
   const kind=pend.pow?'pow':'evo',pool=kind==='pow'?POWERS:EVOS,owned=kind==='pow'?RUN.pows:RUN.evos;
-  const opts=Object.keys(pool).filter(k=>!owned.includes(k));
+  const opts=two(Object.keys(pool).filter(k=>!owned.includes(k)));
   if(!opts.length){pend[kind]=false;showPick(next);return}
   const prev=STAGES[next-1];
   fillPick(pool,opts,kind==='pow'?`After the ${prev.name.toLowerCase()}`:'Your vaccine trained your T cell',kind==='pow'?'Choose a power-up':'Choose an evolution',
@@ -1153,7 +1155,7 @@ function showPick(next){
 // grabbing the last spike fragment: the fight pauses and you choose an evolution on the spot
 // (it's yours once you clear the stage; failing it retries the stage from how you started it)
 function vaxPick(boost){
-  const opts=Object.keys(EVOS).filter(k=>!RUN.evos.includes(k)&&!S.gotEvos.includes(k));if(!opts.length)return;
+  const opts=two(Object.keys(EVOS).filter(k=>!RUN.evos.includes(k)&&!S.gotEvos.includes(k)));if(!opts.length)return;
   S.paused=true;touch.slashHeld=false;for(const k in keys)keys[k]=false;
   fillPick(EVOS,opts,boost?'Boosted':'Vaccinated','Choose an evolution',
     'Your vaccine trained your T cell. The fight is paused. Clear this stage to keep it for the campaign.',

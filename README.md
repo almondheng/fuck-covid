@@ -16,7 +16,7 @@ Each area has 2 waves. When an area is clear, a passage opens and you walk into 
 
 **Vaccine.** From wave 2, a vaccine bubble (an mRNA bubble) drifts in with a puff. Don't hit it: it cracks with each hit and pops on the 3rd. If it reaches a cell, that cell shows spike proteins but makes no virus. Kill that spike cell and grab its spike fragments to be vaccinated for the rest of the stage: you hit harder, backup charges faster and lasts longer, and virions are outlined. Pop the bubble and it's wasted, and another comes with a later wave.
 
-**Power-ups and evolutions.** After each stage you clear (except the brain), choose any power-up you don't have yet. The moment you grab the last spike fragment and get vaccinated or boosted, the fight pauses and you choose an evolution you don't have, which makes your T cell itself stronger. Clear that stage to keep it. Each lasts for the rest of the campaign. What you carry shows as a row of small icons under the HUD: hover one to see what it does, or tap one on a phone to pause. The pause screen lists them all with their effects.
+**Power-ups and evolutions.** After each stage you clear (except the brain), choose one of two power-ups, picked at random from the ones you don't have yet. The moment you grab the last spike fragment and get vaccinated or boosted, the fight pauses and you choose one of two evolutions you don't have, which makes your T cell itself stronger. Clear that stage to keep it. Each lasts for the rest of the campaign. What you carry shows as a row of small icons under the HUD: hover one to see what it does, or tap one on a phone to pause. The pause screen lists them all with their effects.
 
 | Power-up | What it does |
 |---|---|
