@@ -78,10 +78,21 @@ button.opt:disabled{opacity:.45;cursor:default}
   .opt .ico{width:38px;height:38px}.opt b{font-size:15px;margin:0 0 1px}.opt .bio{font-size:10.5px;line-height:1.25;margin-top:2px}#pickScr #pHave{margin:4px 0 0;font-size:12px}
   #pauseScr .row{display:inline-flex;margin:4px 10px 0 0;vertical-align:middle}#pauseScr button.small-btn{margin-top:0}#psNote{margin-top:6px!important}#psKitH{margin:6px 0 0}.kit{grid-template-columns:repeat(3,1fr);gap:2px 8px;margin:2px 0 4px}.kitItem{grid-template-columns:28px 1fr;column-gap:7px;font-size:11px;line-height:1.2}.kitItem .ico{width:28px;height:28px}.kitItem b{font-size:13px}}
 @media (max-width:520px){h1{font-size:48px}h2{font-size:32px}}
+/* phones play sideways: held upright, a prompt covers the game (which pauses) until you turn it */
+#rotate{display:none;position:fixed;inset:0;z-index:50;background:radial-gradient(circle at 50% 42%,#3a1220,#0b0406 75%);color:var(--ink);
+  flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center;padding:30px}
+#rotate .ph{width:58px;height:100px;border-radius:14px;box-shadow:0 0 0 2.5px rgba(255,214,226,.8),0 0 30px rgba(255,140,170,.35);position:relative;animation:turn 2.4s ease-in-out infinite}
+#rotate .ph::after{content:'';position:absolute;left:50%;bottom:8px;width:14px;height:3px;margin-left:-7px;border-radius:2px;background:rgba(255,214,226,.6)}
+#rotate b{font:600 30px/1.1 var(--serif);text-shadow:0 0 30px rgba(255,105,145,.35)}
+#rotate span{font:italic 16px/1.4 var(--serif);color:rgba(255,212,224,.75);max-width:260px}
+@keyframes turn{0%,20%{transform:rotate(0)}50%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+@media (prefers-reduced-motion:reduce){#rotate .ph{animation:none;transform:rotate(-90deg)}}
+@media (orientation:portrait) and (pointer:coarse) and (hover:none){#rotate{display:flex}}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="rotate" role="alert"><div class="ph"></div><b>Turn your phone sideways</b><span>Fuck COVID is played in landscape.</span></div>
 
 <div class="screen" id="start">
   <div class="card">
@@ -1223,8 +1234,8 @@ $('psSound').onclick=()=>setMuted(!muted);
 $('psRestart').onclick=()=>{const i=S.stage;S.playing=false;show(null);startStage(i)};
 $('psQuit').onclick=()=>{S=null;refreshStart();show('start')};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseGame()});
-$('play').onclick=()=>{ensureAudio();RUN=newRun();runStore.set(RUN);store.set(0);refreshStart();showCard(0)};
-$('cont').onclick=()=>{ensureAudio();RUN=runStore.get();showPick(store.get())};
+$('play').onclick=()=>{ensureAudio();lockLandscape();RUN=newRun();runStore.set(RUN);store.set(0);refreshStart();showCard(0)};
+$('cont').onclick=()=>{ensureAudio();lockLandscape();RUN=runStore.get();showPick(store.get())};
 $('endBack').onclick=()=>{S=null;refreshStart();show('start')};
 
 // ================= sound (tiny synth, no files) =================
@@ -1258,6 +1269,13 @@ let RS=1;const SPR=new Map(),GEO=new Map(),BG={key:'',cv:null};
 function resize(){dpr=Math.min(2,devicePixelRatio||1);cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;scale=Math.min(innerWidth/W,innerHeight/H);ox=(innerWidth-W*scale)/2;oy=(innerHeight-H*scale)/2;
   const rs=Math.max(.5,Math.ceil(scale*dpr*4)/4);if(rs!==RS){RS=rs;SPR.clear();GEO.clear();BG.key=''}}
 addEventListener('resize',resize);
+// held upright on a phone, the rotate prompt covers the game, so the fight pauses behind it
+const upright=matchMedia('(orientation:portrait) and (pointer:coarse) and (hover:none)');
+const checkUpright=()=>{if(upright.matches)pauseGame()};upright.addEventListener?upright.addEventListener('change',checkUpright):upright.addListener(checkUpright);
+// on Android, starting the game goes full screen and locks landscape; iPhone can't, and the prompt covers it
+function lockLandscape(){if(!matchMedia('(pointer:coarse)').matches)return;const d=document.documentElement;
+  try{const p=d.requestFullscreen&&!document.fullscreenElement?d.requestFullscreen({navigationUI:'hide'}):Promise.resolve();
+    Promise.resolve(p).then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape')).catch(()=>{})}catch(e){}}
 // each organ's look: host cells, the tissue behind them, tube walls and the lumen inside
 const LOOK={
   lungs:  {cell:'#f3a7b8',tis:'#b55069',wall:'#d97f95',lumen:'#5c1a2d'},

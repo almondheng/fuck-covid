@@ -58,4 +58,6 @@ Notes are in italic serif, and hints sit next to the thing they point at. The sc
 
 Controls: WASD to move, mouse to aim, click or J to slash, right click or Shift to dash strike, E (or Q, L, middle click) to call backup, Esc or P to pause. On touch: drag on the left to move, and use the slash, dash and backup buttons on the right (hold slash to keep slashing); the small button by the score pauses. The game also pauses when you leave the page. From the pause screen you can resume, restart the stage, or quit to the title (both start the stage over), and turn sound on or off (remembered between visits).
 
+On a phone the game is played sideways. Held upright, a "Turn your phone sideways" screen covers it and the fight pauses. On Android, starting a game also goes full screen and locks landscape; iPhone doesn't allow that, so the prompt does the job.
+
 Single file: open `index.html` in a browser. No dependencies.
