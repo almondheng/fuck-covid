@@ -34,17 +34,26 @@ Each area has 2 waves. When an area is clear, a passage opens and you walk into 
 | IFN-γ | Double squad: backup brings twice as many cells, and lands with a shockwave that hits and blasts away virus within 300 px of you. |
 | Tissue-resident memory | Sentinels: a factory you kill leaves a resident T cell on that cell, which kills a virion within 110 px every 0.5 s. |
 | Migration | Razor trail: 3 dash charges, each dash goes 30% further, and each leaves a trail for 1 s that cuts virus crossing it. |
-| Exhaustion resistance | Unstoppable: while your combo is 10 or more you take no damage and virions you touch die. Long COVID's aura also slows you less. |
+| Exhaustion resistance | Unstoppable: while your combo is 10 or more you take no damage and virions you touch die. Long COVID's fatigue also slows you less. |
 
 **Long COVID.** The final boss fights in 3 phases while virus keeps coming through the openings. In the cortex, infections and factory bursts cost the brain half what they do elsewhere.
 
 | Phase | What happens | How to beat it |
 |---|---|---|
 | 1. Hiding | Long COVID hides in 3 reservoir cells: tough factories (480 health) that leak small bursts of virus. | Kill all 3. The last one cracks open and Long COVID comes out. |
-| 2. Fog | Long COVID (11,000 health) drifts through the brain. It shows a warning line, then lashes a tendril along it (14 damage). It fires seeds at healthy neurons; a seed that gets in makes a factory. It puffs out brain fog. Touching it hurts and knocks you back. | Slash it, step aside or dash through the lash, and cut seeds off before they take root. |
-| 3. Exhaustion | Below a third of its health it moves faster, lashes and seeds more often, and gives off an aura: near it, your T cell slows to 62% while your combo is under 5 (82% with Exhaustion resistance). | Keep a combo of 5 or more going and finish it. Hitting it keeps your combo alive. |
+| 2. Symptoms | Long COVID (4,500 health) plugs 4 tendrils into neurons. Each one drains the brain while it's in. It shows a warning line, then lashes along it (14 damage), and fires seeds at healthy neurons; a seed that gets in makes a factory. Every few seconds it throws a symptom at you (below). Touching it hurts and knocks you back. | Slash or dash through its tendrils (130 health each). Cut all 4 and it collapses for 5 s, taking double damage, then grows them back. A cut tendril grows back on its own after 12 s. |
+| 3. Relapse | Knocked to zero, it shouts "IT'S BACK" and splits into 3 smaller, faster copies (1,000 health each). Each has 1 tendril and 1 of the symptoms, and they take turns using them. | Kill all three. Cut a copy's tendril and it's down for 3 s at double damage. |
 
-Backup fights it too. Each cell has a boss move, and one call takes about 8% of its health (about 18% with IFN-γ's double squad):
+It uses one symptom at a time, each announced with a title card. Collapsing the body that's using a symptom stops it.
+
+| Symptom | What it does | How to deal with it |
+|---|---|---|
+| Brain fog | For 5 s you only see a small circle round your T cell. | Stay close to it. Its lash warning still shows through. |
+| Palpitations | 3 heartbeats, each a pair of red rings that spread across the whole arena (8 damage). | Dash as a ring reaches you. |
+| Breathlessness | It breathes in for 2 s, pulling you and the virus toward it, then blasts out: 12 damage within 280 px, and everything is thrown back. | Walk away while it breathes in, or dash as it blows. |
+| Fatigue | For 6 s your T cell slows to 62% near it while your combo is under 5 (82% with Exhaustion resistance). | Keep a combo of 5 or more going, or stay back. |
+
+Backup fights it too. Each cell has a boss move, and one call takes about 8% of its whole health, main body and copies together (about 17% with IFN-γ's double squad):
 
 | Backup cell | Against Long COVID |
 |---|---|
@@ -62,7 +71,7 @@ Beating it shows the ending card and starts a new campaign. Losing retries the w
 | Junk | What it does |
 |---|---|
 | Toilet paper | 3 rolls bounce around the organ for 4.5 s, unrolling a ribbon that cuts through virus. |
-| Hand sanitizer | A ring sweeps the screen and kills 99.9% of virus: one lucky virion survives, labelled "the 0.1%". It also takes 60% off every factory (and 6% off Long COVID). |
+| Hand sanitizer | A ring sweeps the screen and kills 99.9% of virus: one lucky virion survives, labelled "the 0.1%". It also takes 60% off every factory (and 6% off Long COVID, and 60% off each of its tendrils). |
 | Zoom call | The screen splits into a 3x3 call grid for 7 s, with a copy of your T cell in each square that slashes virus there. |
 | Face mask | Every healthy cell gets a mask for 10 s. Virions bounce off and can't latch on (any already latched get knocked off), and in the boss fight Long COVID's seeds can't take root. |
 
