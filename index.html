@@ -913,16 +913,70 @@ function shout(s,o={}){
   if(o.say!==false)say(o.say||s,pri);
   sfx('shout');
 }
-// the voice: whatever the device has, low and a bit fast; a quip never interrupts a line already being said
-const SPEECH=typeof speechSynthesis!=='undefined'&&typeof SpeechSynthesisUtterance!=='undefined';let VOICE=null,primed=false;
-function pickVoice(){if(!SPEECH)return;const vs=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));
-  VOICE=vs.find(v=>/Daniel|Alex|Fred|Arthur|Aaron|Rishi|Male/i.test(v.name))||vs.find(v=>v.localService)||vs[0]||null}
-if(SPEECH){pickVoice();try{speechSynthesis.addEventListener('voiceschanged',pickVoice)}catch(e){}}
-function say(s,pri){if(!SPEECH||muted||!S||S.paused)return;try{const ss=speechSynthesis;if(ss.speaking||ss.pending){if(pri<2)return;ss.cancel()}
-  const u=new SpeechSynthesisUtterance(String(s).toLowerCase());u.rate=1.12;u.pitch=.6;if(VOICE)u.voice=VOICE;ss.speak(u)}catch(e){}}
-function hush(){if(SPEECH)try{speechSynthesis.cancel()}catch(e){}}
-// iPhone only lets a page talk after it has spoken once inside a tap
-function primeVoice(){if(!SPEECH||primed)return;primed=true;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}}
+// the voice: an angry gibberish babble from the synth. Each syllable of the line gets a grunt on its own vowel, with a
+// hiss or a click for its consonants, so it sounds like the words without saying them. News gets a calmer anchor.
+const VOW={a:[760,1250],e:[560,1800],i:[330,2250],o:[560,900],u:[460,1100]};
+const CONS=[[/^(sh|ch|j)/,'sh'],[/^(th|f|v|ph)/,'f'],[/^(s|z|x|c(?=[eiy]))/,'s'],[/^(k|c|g|q)/,'k'],[/^(t|d)/,'t'],[/^(p|b)/,'p']];
+const HISS={s:[5500,1.2,.07,.5],sh:[2800,1.5,.08,.5],f:[4500,.6,.06,.3],k:[1800,2,.025,.9],t:[4200,1.5,.02,.8],p:[900,1,.02,1]};
+function cons(c){for(const [re,k] of CONS)if(re.test(c))return k;return null}
+function sylls(s){
+  const out=[];
+  for(let w of String(s).toLowerCase().replace(/\d/g,' te ').split(/\s+/)){
+    const brk=/[.!?]$/.test(w)?.17:/,$/.test(w)?.1:0;w=w.replace(/[^a-z]/g,'').replace(/^y(?=[aeiou])/,'w');if(!w)continue;
+    const ms=[...w.matchAll(/([^aeiouy]*)([aeiouy]+)/g)];
+    if(ms.length>1&&/[^aeiouy]e$/.test(w))ms.pop();   // the silent e in "home"
+    if(!ms.length)continue;
+    const last=ms[ms.length-1],tail=w.slice(last.index+last[0].length).replace(/[aeiouy]/g,'');
+    ms.forEach((m,i)=>out.push({on:cons(m[1]),v:m[2].replace(/^y/,'')[0]||'i',first:i===0,k:i,
+      wend:i===ms.length-1,brk:i===ms.length-1?brk:0,coda:i===ms.length-1?cons(tail.slice(-1)):null}));
+  }
+  return out.length>12?out.slice(0,11).concat(out.slice(-1)):out;
+}
+function noiseBuf(ctx){if(!NOISE){NOISE=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=NOISE.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}return NOISE}
+function hiss(ctx,dest,k,t){
+  const [f,q,dur,vol]=HISS[k],src=ctx.createBufferSource(),bp=ctx.createBiquadFilter(),g=ctx.createGain();
+  src.buffer=noiseBuf(ctx);bp.type='bandpass';bp.frequency.value=f;bp.Q.value=q;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  src.connect(bp);bp.connect(g);g.connect(dest);src.start(t,Math.random()*.8);src.stop(t+dur+.02);
+}
+function babble(s,style,ctx,at){
+  ctx=ctx||audio;const A=style==='anchor',sy=sylls(s);if(!sy.length)return null;
+  const t0=(at==null?ctx.currentTime:at)+.02;let t=t0;
+  const osc=ctx.createOscillator(),env=ctx.createGain(),am=ctx.createGain(),sh=ctx.createWaveShaper(),out=ctx.createGain(),
+    lfo=ctx.createOscillator(),lg=ctx.createGain(),vib=ctx.createOscillator(),vg=ctx.createGain();
+  osc.type='sawtooth';
+  // three formants and a little body, like a throat
+  const [F1,F2]=[[6,1],[7,.55],[4,.2,2700]].map(([q,g,f])=>{const b=ctx.createBiquadFilter(),gg=ctx.createGain();b.type='bandpass';b.Q.value=q;if(f)b.frequency.value=f;
+    gg.gain.value=g;osc.connect(b);b.connect(gg);gg.connect(env);return b});
+  const body=ctx.createBiquadFilter(),bg=ctx.createGain();body.type='lowpass';body.frequency.value=500;bg.gain.value=.25;osc.connect(body);body.connect(bg);bg.connect(env);
+  // growl: a fast wobble in loudness, then soft clipping. The anchor is smooth
+  lfo.frequency.value=rnd(32,42);lg.gain.value=A?.06:.35;lfo.connect(lg);lg.connect(am.gain);am.gain.value=1;
+  vib.frequency.value=5.5;vg.gain.value=A?2:4;vib.connect(vg);vg.connect(osc.frequency);
+  const dr=A?1.2:2.2,c=new Float32Array(256);for(let i=0;i<256;i++)c[i]=Math.tanh(dr*(i/127.5-1))/Math.tanh(dr);sh.curve=c;
+  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=A?3400:3800;lp.Q.value=.5;
+  env.connect(am);am.connect(sh);sh.connect(lp);lp.connect(out);out.connect(ctx.destination);out.gain.value=A?.17:.21;
+  env.gain.setValueAtTime(0,t);
+  const B=(A?150:175)*rnd(.92,1.08);
+  sy.forEach((q,i)=>{
+    const end=q.brk||i===sy.length-1,d=(end?(A?.2:.24):(A?.11:.09))*rnd(.9,1.15),acc=q.first?1:.78;
+    if(q.on){hiss(ctx,out,q.on,t);t+=/s|f/.test(q.on)?.05:.02}
+    const [f1,f2]=VOW[q.v]||VOW.a,p=B*(q.first?(A?1.08:1.18):1-.05*q.k)*rnd(.95,1.05);
+    osc.frequency.setValueAtTime(p,t);
+    if(end&&!A){osc.frequency.linearRampToValueAtTime(p*1.2,t+d*.35);osc.frequency.exponentialRampToValueAtTime(p*.7,t+d)}
+    else osc.frequency.exponentialRampToValueAtTime(p*(A&&end?.8:.88),t+d);
+    if(i===0){F1.frequency.setValueAtTime(f1,t);F2.frequency.setValueAtTime(f2,t)}else{F1.frequency.setTargetAtTime(f1,t,.015);F2.frequency.setTargetAtTime(f2,t,.015)}
+    env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(acc,t+.015);env.gain.linearRampToValueAtTime(acc*.75,t+d-.03);env.gain.linearRampToValueAtTime(0,t+d);
+    t+=d;
+    if(q.coda){hiss(ctx,out,q.coda,t+.01);t+=.04}
+    t+=q.brk||(q.wend?.05:.02);
+  });
+  const srcs=[osc,lfo,vib];srcs.forEach(o=>{o.start(t0);o.stop(t+.1)});
+  return {out,end:t,srcs};
+}
+let VB=null;
+// a quip never cuts off a line still being said; anything bigger does
+function say(s,pri,style){if(!audio||muted||!S||S.paused)return;try{if(VB&&audio.currentTime<VB.end){if(pri<2)return;hush()}VB=babble(s,style)}catch(e){}}
+function hush(){if(!VB||!audio)return;const n=audio.currentTime,g=VB.out.gain;try{g.cancelScheduledValues(n);g.setValueAtTime(g.value,n);g.linearRampToValueAtTime(0,n+.04);VB.srcs.forEach(o=>o.stop(n+.05))}catch(e){}VB=null}
 function ouch(){if(S.t-S.ouchT>7&&Math.random()<.5){S.ouchT=S.t;shout(pick(LINES.hurt),{pri:0,col:'#ffb3c1',size:44,t:1.1})}}
 
 // ----- 2020 junk: factories sometimes drop panic-bought stuff; touch it and it goes off -----
@@ -1024,7 +1078,7 @@ function breaking(k){
   if(k==='sneeze'){S.sneeze={side:(Math.random()*4)|0,t:NEWSK.sneezeWarn};shout('AH... AH...',{pri:3,col:'#ffb3c1',t:NEWSK.sneezeWarn,say:false});sfx('ahh')}
   else if(k==='party'){partyStart();shout('PARTY TIME',{pri:3,col:'#ff7ae0',say:false})}
   else{S.lock=NEWSK.lock;shout('STAY THE FUCK HOME',{pri:3,col:'#ffd166',t:1.8,say:false});sfx('lockdown')}
-  say(N.say.replace('{o}',st.organ.toLowerCase()),3);
+  say(N.say.replace('{o}',st.organ.toLowerCase()),3,'anchor');
 }
 // the sneeze: a spray of weaker virions blasts in from one edge, fast, before slowing to the usual drift
 function achoo(side){
@@ -1420,13 +1474,12 @@ $('cont').onclick=()=>{ensureAudio();lockLandscape();RUN=runStore.get();showPick
 $('endBack').onclick=()=>{S=null;refreshStart();show('start')};
 
 // ================= sound (tiny synth, no files) =================
-function ensureAudio(){if(!audio){try{audio=new (window.AudioContext||window.webkitAudioContext)()}catch(e){audio=false}}if(audio&&audio.state==='suspended')audio.resume();primeVoice()}
+function ensureAudio(){if(!audio){try{audio=new (window.AudioContext||window.webkitAudioContext)()}catch(e){audio=false}}if(audio&&audio.state==='suspended')audio.resume()}
 const lastS={};
 // filtered noise, for sneezes, squirts and hits
 let NOISE=null;
 function noise(dur,vol,f1,f2,q,delay){
-  if(!NOISE){NOISE=audio.createBuffer(1,audio.sampleRate,audio.sampleRate);const d=NOISE.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
-  const now=audio.currentTime+(delay||0),src=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain();src.buffer=NOISE;src.loop=true;
+  const now=audio.currentTime+(delay||0),src=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain();src.buffer=noiseBuf(audio);src.loop=true;
   f.type='bandpass';f.Q.value=q||1;f.frequency.setValueAtTime(f1,now);f.frequency.exponentialRampToValueAtTime(f2,now+dur);
   g.gain.setValueAtTime(vol,now);g.gain.exponentialRampToValueAtTime(.0001,now+dur);src.connect(f);f.connect(g);g.connect(audio.destination);src.start(now);src.stop(now+dur+.02);
 }
@@ -2187,7 +2240,7 @@ function frame(now){
 }
 refreshStart();resize();requestAnimationFrame(frame);
 // test hook: lets automated playtests drive the game
-window.__fc={show,shout,dropJunk,useJunk,breaking,achoo,partyStart,NEWSK,JK,LINES,draw,chooseEvo,vaxPick,unstoppable,PW,BACKUP,hitBoss,BOSS,get bossUp(){return bossUp()},auraK,showPick,POWERS,EVOS,slashR,slashA,strike,get S(){return S},get RUN(){return RUN},set RUN(r){RUN=r},stageEnd,showCard,step,popBubble,hitBubble,openings,routeTo,hitSpike,enterArea,slash,dash,callBackup,startStage,keys,mouse,touch,STAGES,VARS,flowAt,mouth,rv};
+window.__fc={babble,sylls,get VB(){return VB},show,shout,dropJunk,useJunk,breaking,achoo,partyStart,NEWSK,JK,LINES,draw,chooseEvo,vaxPick,unstoppable,PW,BACKUP,hitBoss,BOSS,get bossUp(){return bossUp()},auraK,showPick,POWERS,EVOS,slashR,slashA,strike,get S(){return S},get RUN(){return RUN},set RUN(r){RUN=r},stageEnd,showCard,step,popBubble,hitBubble,openings,routeTo,hitSpike,enterArea,slash,dash,callBackup,startStage,keys,mouse,touch,STAGES,VARS,flowAt,mouth,rv};
 })();
 </script>
 </body>

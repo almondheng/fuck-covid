@@ -47,7 +47,7 @@ Each area has 2 waves. When an area is clear, a passage opens and you walk into 
 Beating it shows the ending card and starts a new campaign. Losing retries the whole brain stage, warm-up included.
 
 **2020 chaos.** Three things keep the fights unhinged:
-- **The announcer.** A sweary voice shouts over the fight: combo milestones ("FUCK YEAH" at 10, "PANDEMIC CANCELLED" at 100), multi-kills, closed factories, a lost combo, getting hurt. The line punches in on screen and is read out loud by your device's speech voice; the sound toggle mutes it too.
+- **The announcer.** A sweary voice shouts over the fight: combo milestones ("FUCK YEAH" at 10, "PANDEMIC CANCELLED" at 100), multi-kills, closed factories, a lost combo, getting hurt. The line punches in on screen while a gravelly synth voice babbles it in angry gibberish, one grunt per syllable with the line's own vowels, hisses and clicks (breaking news gets a calmer anchor voice). The sound toggle mutes it too.
 - **Junk drops.** A factory you kill drops panic-bought junk 40% of the time (20% for a backup cell's kill), and so does every 30 combo. Walk over it to set it off.
 
 | Junk | What it does |
