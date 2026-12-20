@@ -48,6 +48,14 @@ button[aria-pressed="false"]{color:rgba(255,230,237,.6)}
 .stats span{font:italic 15px/1.5 var(--serif);color:rgba(255,212,224,.72)}
 .stats b{font:600 16px/1.5 var(--sans);color:#fff}
 .card.wide{max-width:800px}
+/* pause: what your T cell carries, a specimen and a note each */
+#psKitH{margin:14px 0 2px}
+.kit{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 16px;margin:4px 0 10px;text-align:left}
+.kitItem{display:grid;grid-template-columns:40px 1fr;column-gap:10px;align-items:center;font:13px/1.3 var(--sans);color:#ecdfe4}
+.kitItem .ico{width:40px;height:40px;grid-row:1/3}
+.kitItem b{display:block;font:italic 16px/1.1 var(--serif);color:#fff}
+.kitItem.evo b{color:var(--gold)}
+.kitItem i{font-style:italic;color:var(--muted)}
 #pHave{margin:16px 0 0;font:italic 14px/1.4 var(--serif);color:rgba(255,212,224,.6)}
 /* pick: each option is a specimen with a note beside it, not a box */
 .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:4px 16px;margin-top:6px}
@@ -67,7 +75,8 @@ button.opt:disabled{opacity:.45;cursor:default}
 @media (max-height:500px){.screen{padding:12px 18px}h1{font-size:44px}h2{font-size:28px}.ticker{margin:8px 0 10px;padding:6px 0}p{font-size:14px;margin:0 0 8px}
   #pickScr .card.wide{max-width:none}#pickScr h2{font-size:24px;margin:0 0 2px}#pickScr p{font-size:13px;margin:0 0 4px}
   .opts{grid-template-columns:repeat(3,1fr);gap:2px 8px}button.opt{grid-template-columns:38px 1fr;column-gap:9px;padding:5px 8px 5px 4px;font-size:12px;line-height:1.25;border-radius:18px}
-  .opt .ico{width:38px;height:38px}.opt b{font-size:15px;margin:0 0 1px}.opt .bio{font-size:10.5px;line-height:1.25;margin-top:2px}#pickScr #pHave{margin:4px 0 0;font-size:12px}}
+  .opt .ico{width:38px;height:38px}.opt b{font-size:15px;margin:0 0 1px}.opt .bio{font-size:10.5px;line-height:1.25;margin-top:2px}#pickScr #pHave{margin:4px 0 0;font-size:12px}
+  #pauseScr .row{display:inline-flex;margin:4px 10px 0 0;vertical-align:middle}#pauseScr button.small-btn{margin-top:0}#psNote{margin-top:6px!important}#psKitH{margin:6px 0 0}.kit{grid-template-columns:repeat(3,1fr);gap:2px 8px;margin:2px 0 4px}.kitItem{grid-template-columns:28px 1fr;column-gap:7px;font-size:11px;line-height:1.2}.kitItem .ico{width:28px;height:28px}.kitItem b{font-size:13px}}
 @media (max-width:520px){h1{font-size:48px}h2{font-size:32px}}
 </style>
 </head>
@@ -122,6 +131,8 @@ button.opt:disabled{opacity:.45;cursor:default}
     <div class="date">Paused</div>
     <h2 id="psTitle"></h2>
     <p id="psText"></p>
+    <div class="date" id="psKitH" hidden>Your T cell has</div>
+    <div class="kit" id="psKit"></div>
     <div class="row"><button id="psGo">Resume</button><button class="quiet" id="psRestart">Restart stage</button><button class="quiet" id="psQuit">Quit to title</button></div>
     <div class="row"><button class="quiet small-btn" id="psSound" aria-pressed="true">Sound: on</button></div>
     <p class="small" id="psNote" style="margin-top:14px"></p>
@@ -590,6 +601,7 @@ cv.addEventListener('pointerdown',e=>{
   if(e.pointerType==='touch'){
     touch.seen=true;const B=buttons();
     if(PB&&Math.hypot(e.clientX-PB.x,e.clientY-PB.y)<PB.r+16){pauseGame();return}
+    if(KB.some(k=>Math.hypot(e.clientX-k.x,e.clientY-k.y)<k.r+6)){pauseGame();return}
     if(inBtn(B.backup,e.clientX,e.clientY)){callBackup();return}
     if(inBtn(B.dash,e.clientX,e.clientY)){dash(false);return}
     if(inBtn(B.slash,e.clientX,e.clientY)){touch.btn=e.pointerId;touch.slashHeld=true;slash(true);return}
@@ -605,6 +617,7 @@ cv.addEventListener('pointermove',e=>{
     if(e.pointerId===touch.moveId){const dx=e.clientX-touch.mx,dy=e.clientY-touch.my,l=Math.hypot(dx,dy),m=Math.min(1,l/60);touch.vx=l?dx/l*m:0;touch.vy=l?dy/l*m:0}
     return;
   }
+  mouse.sx=e.clientX;mouse.sy=e.clientY;
   const w=toWorld(e.clientX,e.clientY);mouse.x=w.x;mouse.y=w.y;mouse.used=true;
 });
 function endTouch(e){
@@ -1189,7 +1202,18 @@ function pauseGame(){
   const st=STAGE(),A=AREA();$('psTitle').textContent=`${st.name} · ${A.name}`;
   $('psText').textContent=`${st.organ} at ${Math.round(Math.max(0,S.organ)/ORGAN_MAX*100)}% · your T cell at ${Math.round(Math.max(0,S.p.hp)/P.hp*100)}%`+(A.boss?'':` · wave ${Math.max(1,S.wave)} of ${WAVES()}`);
   $('psNote').textContent=st.boss?'Restarting or quitting starts the brain over from the warm-up.':'Restarting or quitting starts this stage over.';
+  fillKit();$('pauseScr').firstElementChild.classList.toggle('wide',S.own.size>2);
   show('pauseScr');$('psGo').focus({preventScroll:true});
+}
+// everything the T cell carries: power-ups, then evolutions; one won this stage is yours once you clear it
+const kitList=()=>[...S.own].sort((a,b)=>!!EVOS[a]-!!EVOS[b]);
+function fillKit(){
+  const box=$('psKit'),ids=kitList();box.textContent='';$('psKitH').hidden=!ids.length;
+  for(const id of ids){const evo=!!EVOS[id],d=evo?EVOS[id]:POWERS[id],it=document.createElement('div');it.className='kitItem'+(evo?' evo':'');
+    it.appendChild(pickIcon(id,evo));const n=document.createElement('b');n.textContent=d.name;it.appendChild(n);
+    const t=document.createElement('span');t.textContent=d.does;
+    if(S.gotEvos.includes(id)){const k=document.createElement('i');k.textContent=' Clear this stage to keep it.';t.appendChild(k)}
+    it.appendChild(t);box.appendChild(it)}
 }
 function resumeGame(){if(!S||!S.pauseMenu)return;S.pauseMenu=false;S.paused=false;show(null)}
 $('psGo').onclick=resumeGame;
@@ -1740,7 +1764,8 @@ function organDetail(id,x,y,s,rgbs){
   else{c.lineWidth=1.3;c.moveTo(x,y-15*s);c.lineTo(x,y+13*s);for(const d of [-1,1]){c.moveTo(x+d*6*s,y-12*s);c.bezierCurveTo(x+d*14*s,y-8*s,x+d*8*s,y,x+d*16*s,y+2*s);c.moveTo(x+d*5*s,y+4*s);c.bezierCurveTo(x+d*10*s,y+10*s,x+d*16*s,y+6*s,x+d*19*s,y+10*s)}}
   c.stroke();c.restore();
 }
-let HK=1,PB=null;
+let HK=1,PB=null,KB=[];
+const HUDICO=new Map(),hudIcon=id=>{let c=HUDICO.get(id);if(!c){c=pickIcon(id,!!EVOS[id]);HUDICO.set(id,c)}return c};
 function hud(){
   HK=Math.max(.6,Math.min(1.1,Math.min(innerWidth/1200,innerHeight/750)*1.08));
   cx.setTransform(dpr*HK,0,0,dpr*HK,0,0);cx.k=dpr*HK;
@@ -1778,7 +1803,11 @@ function hud(){
   cx.strokeStyle='rgba(255,255,255,.8)';cx.lineWidth=1.8;cx.beginPath();for(let i=0;i<=12;i++){const t=i/12,px=vx-12+t*24,py=vy+Math.sin(t*9+S.t*2)*4;i?cx.lineTo(px,py):cx.moveTo(px,py)}cx.stroke();
   note(S.vax>=1?'vaccinated':S.vax>0?`vaccine ${Math.round(S.vax*100)}%`:`vaccine ${S.frags}/${VACCINE.need}`,vx,vy+60,'rgba(205,242,255,.85)',14,'center');
   // what you carry, as a quiet line under the specimens
-  const kit=[...S.own].map(PICKNAME).join(' · ');if(kit)note(kit.toLowerCase(),26,156,'rgba(255,235,240,.5)',13);
+  // what you carry, as a row of small specimens under the HUD: hover one for what it does, tap one to pause and read them all
+  KB=[];let hov=null;kitList().forEach((id,i)=>{const x=40+i*36,y=150,ic=hudIcon(id);cx.drawImage(ic,x-16,y-16,32,32);
+    KB.push({x:x*HK,y:y*HK,r:17*HK});if(!touch.seen&&mouse.sx!=null&&Math.hypot(mouse.sx-x*HK,mouse.sy-y*HK)<17*HK)hov={id,x}});
+  if(hov){const d=POWERS[hov.id]||EVOS[hov.id];glowE(hov.x+150,186,220,26,'8,2,5',.7);note(d.name,hov.x-14,184,EVOS[hov.id]?'#ffd166':'#fff',15);
+    note(d.does,hov.x-14,203,'rgba(255,235,240,.85)',13)}
   // where you are: the area, a pip per wave, and what the body is doing
   note(A.name,VW/2,34+CY,'#ffe6ed',19,'center');
   if(A.boss)note('Long COVID',VW/2,56+CY,'#d6cbff',14,'center');else{const n=WAVES(),done=Math.max(1,S.wave);
