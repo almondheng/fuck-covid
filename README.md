@@ -36,13 +36,13 @@ Each area has 2 waves. When an area is clear, a passage opens and you walk into 
 | Migration | Razor trail: 3 dash charges, each dash goes 30% further, and each leaves a trail for 1 s that cuts virus crossing it. |
 | Exhaustion resistance | Unstoppable: while your combo is 10 or more you take no damage and virions you touch die. Long COVID's fatigue also slows you less. |
 
-**Long COVID.** The final boss fights in 3 phases while virus keeps coming through the openings. In the cortex, infections and factory bursts cost the brain half what they do elsewhere.
+**Long COVID.** The final boss fights in 3 phases while virus keeps coming through the openings. Once it's out, the fight takes about 2 minutes. In the cortex, infections and factory bursts cost the brain a quarter of what they do elsewhere.
 
 | Phase | What happens | How to beat it |
 |---|---|---|
 | 1. Hiding | Long COVID hides in 3 reservoir cells: tough factories (480 health) that leak small bursts of virus. | Kill all 3. The last one cracks open and Long COVID comes out. |
-| 2. Symptoms | Long COVID (4,500 health) plugs 4 tendrils into neurons. Each one drains the brain while it's in. It shows a warning line, then lashes along it (14 damage), and fires seeds at healthy neurons; a seed that gets in makes a factory. Every few seconds it throws a symptom at you (below). Touching it hurts and knocks you back. | Slash or dash through its tendrils (130 health each). Cut all 4 and it collapses for 5 s, taking double damage, then grows them back. A cut tendril grows back on its own after 12 s. |
-| 3. Relapse | Knocked to zero, it shouts "IT'S BACK" and splits into 3 smaller, faster copies (1,000 health each). Each has 1 tendril and 1 of the symptoms, and they take turns using them. | Kill all three. Cut a copy's tendril and it's down for 3 s at double damage. |
+| 2. Symptoms | Long COVID (12,500 health) plugs 4 tendrils into neurons. Each one drains the brain while it's in. It shows a warning line, then lashes along it (14 damage), and fires seeds at healthy neurons; a seed that gets in makes a factory. Every few seconds it throws a symptom at you (below). Touching it hurts and knocks you back. | Slash or dash through its tendrils (200 health each). Cut all 4 and it collapses for 4 s, taking 50% more damage, then grows them back. A cut tendril grows back on its own after 8 s, so cut them fast. |
+| 3. Relapse | Knocked to zero, it shouts "IT'S BACK" and splits into 3 smaller, faster copies (2,800 health each). Each has 1 tendril and 1 of the symptoms, and they take turns using them. | Kill all three. Cut a copy's tendril (140 health) and it's down for 2.5 s, taking 50% more damage. |
 
 It uses one symptom at a time, each announced with a title card. Collapsing the body that's using a symptom stops it.
 
@@ -53,7 +53,7 @@ It uses one symptom at a time, each announced with a title card. Collapsing the 
 | Breathlessness | It breathes in for 2 s, pulling you and the virus toward it, then blasts out: 12 damage within 280 px, and everything is thrown back. | Walk away while it breathes in, or dash as it blows. |
 | Fatigue | For 6 s your T cell slows to 62% near it while your combo is under 5 (82% with Exhaustion resistance). | Keep a combo of 5 or more going, or stay back. |
 
-Backup fights it too. Each cell has a boss move, and one call takes about 8% of its whole health, main body and copies together (about 17% with IFN-γ's double squad):
+Backup fights it too. Each cell has a boss move, and one call takes about 4% of its whole health, main body and copies together (5% vaccinated, 9% with IFN-γ's double squad). You get several calls in a fight, so backup does about 40% of the damage:
 
 | Backup cell | Against Long COVID |
 |---|---|

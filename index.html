@@ -168,8 +168,9 @@ const FACTORY={hp:110,first:5,cycle:6.5,swarm:4,throw:440,regrow:15,infect:2,bur
 const COMBO_TIME=2.4,ORGAN_MAX=100,WAVES_PER_AREA=2,EXIT_R=80,TRANS_TIME=.7;
 // backup: kills charge the meter; one call brings every backup cell unlocked so far, each doing its real job
 const BACKUP={need:100,time:6,factoryCharge:10};
-// backup against Long COVID: each cell has a boss move; a call takes about 8% of its whole health, main body and copies together (the vaccine only makes them stay longer)
-const BB={macBite:13,macGap:.25,macSpeed:240,netShare:.5,netDmg:36,netTime:3,netSlow:.4,abEvery:3,abDmg:3,coatK:1.25,coatTime:4,nkDps:44};
+// backup against Long COVID: each cell has a boss move; a call takes about 4% of its whole health, main body and copies together
+// (5% vaccinated: the vaccine only makes them stay longer). Over a 2-minute fight that adds up to about 40% of the damage.
+const BB={macBite:18,macGap:.25,macSpeed:240,netShare:.5,netDmg:50,netTime:3,netSlow:.4,abEvery:3,abDmg:4,coatK:1.25,coatTime:4,nkDps:60};
 const ALLIES={
   macrophage:{name:'Macrophage',job:'a huge cell that engulfs virus whole'},
   neutrophil:{name:'Neutrophils',job:'a fast swarm that throws sticky nets which trap and kill virus'},
@@ -221,21 +222,22 @@ const VACCINE={hits:3,hitGap:.3,pickArm:.6,need:5,spikeDrop:5,dmgK:1.5,chargeK:1
 // One leading idea about Long COVID is that bits of virus hang on in hidden reservoirs and keep the body inflamed.
 // Phase 1: it hides in reservoir cells (tough factories that leak virus). Kill them all and it comes out.
 // Phase 2, symptoms: it plugs four tendrils into neurons and drains the brain through them. Slash or dash a tendril
-//   to cut it; cut all four and it collapses, stunned and taking double damage for a few seconds, then grows them back.
+//   to cut it; cut all four and it collapses, stunned and taking extra damage for a few seconds, then grows them back.
 //   Every few seconds it throws a named symptom at you: brain fog, palpitations, breathlessness or fatigue.
 // Phase 3, relapse: knocked to zero, it splits into three smaller, faster copies, each with one tendril and one
 //   symptom. Kill all three to win.
 // Arrays are indexed by phase (1..3). Virions and factories keep coming the whole fight, so in the boss arena
-// infections and bursts cost the brain half as much (organK) as they would elsewhere.
-const BOSS={hp:4500,r:62,speed:[0,0,30,85],roam:230,touchDmg:4,touchPush:520,score:1500,emerge:1.2,
+// infections and bursts cost the brain a quarter as much (organK) as they would elsewhere. The fight is meant to
+// last about 2 minutes for a medium player with no picks.
+const BOSS={hp:12500,r:62,speed:[0,0,30,85],roam:230,touchDmg:4,touchPush:520,score:1500,emerge:1.2,
   resN:3,resHp:480,resCycle:5,resSwarm:2,resBurstK:.15,
-  waveGap:[0,8,13,14],waveN:[0,6,3,2],maxV:28,
+  waveGap:[0,8,16,18],waveN:[0,6,3,2],maxV:28,
   lashGap:[0,0,9,7],lashTele:1,lashLive:.22,lashW:26,lashLen:1100,lashDmg:14,
-  seedGap:[0,0,12,10],seedN:[0,0,2,2],seedHp:45,seedR:17,seedSpeed:120,seedLatch:3,
+  seedGap:[0,0,16,14],seedN:[0,0,2,2],seedHp:45,seedR:17,seedSpeed:120,seedLatch:3,
   // tendrils: health, thickness, brain drained per second each, regrow time after a cut, grow-in time, longest reach
-  tendN:4,tendHp:130,tendW:14,tendDrain:.12,tendRegrow:12,tendGrow:.8,tendMax:700,gelTendK:.6,
-  stun:5,stunK:2,                                  // collapse: how long, and how much more damage it takes
-  kidN:3,kidHp:1000,kidR:40,kidTendHp:90,kidStun:3,kidEmerge:.7,
+  tendN:4,tendHp:200,tendW:14,tendDrain:.06,tendRegrow:8,tendGrow:.8,tendMax:700,gelTendK:.6,
+  stun:4,stunK:1.5,                                // collapse: how long, and how much more damage it takes
+  kidN:3,kidHp:2800,kidR:40,kidTendHp:140,kidStun:2.5,kidEmerge:.7,
   symGap:5,symFirst:3,                             // seconds between one symptom ending and the next starting
   fogR:190,fogTime:5,
   palpBeats:3,palpGap:1.2,palpPair:.22,palpSpeed:430,palpDmg:8,palpW:12,
@@ -356,7 +358,7 @@ const STAGES=[
      paths:[[180,-60,300,520,360,W+60,250],[90,520,360,700,H+60]],
      targets:[{x:360,y:560},{x:560,y:170},{x:880,y:470},{x:990,y:120}],
      start:{x:170,y:300},exit:{x:700,y:H}},
-    {name:'Cortex',flow:40,cell:'neuron',deco:'folds',fog:2,boss:true,organK:.5,
+    {name:'Cortex',flow:40,cell:'neuron',deco:'folds',fog:2,boss:true,organK:.25,
      paths:[[140,600,-60,600,250],[70,600,250,250,450,-60,600],[70,600,250,960,420,W+60,330],[60,600,250,600,H+60]],
      targets:[{x:290,y:280},{x:330,y:600},{x:540,y:470},{x:830,y:220},{x:860,y:560},{x:1040,y:420}],
      start:{x:600,y:390},exit:null},
@@ -477,13 +479,13 @@ function hitTendril(K,T,dmg,x,y,quiet){
   const left=K.tend.filter(U=>!U.cut).length;
   if(left)S.texts.push({x,y:y-24,s:`tendril cut · ${left} left`,t:1.1,good:true});else collapse(K);
 }
-// every tendril cut: it collapses, stunned and taking double damage, and whatever symptom it was running stops
+// every tendril cut: it collapses, stunned and taking extra damage, and whatever symptom it was running stops
 function collapse(K){
   const B=S.boss;K.stun=K.stunMax=K.kid?BOSS.kidStun:BOSS.stun;B.collapses++;
   if(B.lash&&B.lash.src===K)B.lash=null;
   if(B.sym&&B.sym.src===K){endSym(B);B.symT=Math.max(B.symT,K.stun+1.5)}
   S.shake=Math.max(S.shake,22);S.flash=.25;sfx('big');
-  S.texts.push({x:K.x,y:K.y-K.r-34,s:'collapsed · double damage',t:1.6,good:true});
+  S.texts.push({x:K.x,y:K.y-K.r-34,s:'collapsed · '+BOSS.stunK+'× damage',t:1.6,good:true});
   shout(K.kid?pick(['DOWN YOU GO','STAY DOWN','KNOCKED THE FUCK OUT']):pick(['IT COLLAPSED · HIT IT','FLAT ON ITS ASS','KICK IT WHILE IT’S DOWN']),{pri:2,col:'#ffe08a'});
 }
 function hitBoss(dmg,ang,who,K){
@@ -2012,10 +2014,10 @@ function drawBody(K,B){
   virus3(K.x,K.y,r,roll(K,K.x,K.y,K.r,stun?.04:.25),K.flash>0?'#ffffff':stun?'#2b2140':'#3d2c55');
   glow(cx,K.x,K.y,r*.75,'190,160,255',stun?.12:.35+.12*Math.sin(K.t*5));
   if(K.psnT>0)glowArc(K.x,K.y,r+10,0,TAU,'157,255,106',2+K.psn,.7);
-  // collapsed: dizzy stars, a gold ring running down while it takes double damage
+  // collapsed: dizzy stars, a gold ring running down while it takes extra damage
   if(stun){const f=K.stun/(K.stunMax||1);glowArc(K.x,K.y,r+16,-Math.PI/2,-Math.PI/2+TAU*f,'255,209,102',4,.9);
     for(let i=0;i<4;i++){const a=S.t*3+i*TAU/4;blit(softDot('#ffe08a'),K.x+Math.cos(a)*r*.85,K.y-r*.95+Math.sin(a)*r*.28,.9)}
-    num('×2',K.x,K.y-r-28,'#ffe08a',24,'center',700)}
+    num('×'+BOSS.stunK,K.x,K.y-r-28,'#ffe08a',24,'center',700)}
   // netted by neutrophils: a net wrapped over it
   if(K.netT>0){const nr=r+26,sd=K.netSeed||0;cx.strokeStyle=`rgba(225,240,255,${.6*Math.min(1,K.netT)})`;cx.lineWidth=1.8;cx.beginPath();
     for(let i=0;i<12;i++){const a=sd+i*.524;cx.moveTo(K.x+Math.cos(a)*nr,K.y+Math.sin(a)*nr);cx.lineTo(K.x+Math.cos(a+2.4)*nr,K.y+Math.sin(a+2.4)*nr)}cx.stroke()}
@@ -2387,7 +2389,7 @@ function hud(){
   if(B&&!B.dead){const left=S.alv.filter(a=>a.res&&a.state==='infected').length;
     let h;
     if(B.phase===1)h=`Long COVID is hiding · destroy its reservoirs (${left} left)`;
-    else if(B.phase===2)h=B.stun>0?'collapsed · it takes double damage · hit it now':B.sym?SYM[B.sym.k].hint:`cut its tendrils · ${B.tend.filter(T=>!T.cut).length} plugged in, draining the brain`;
+    else if(B.phase===2)h=B.stun>0?'collapsed · it takes 50% more damage · hit it now':B.sym?SYM[B.sym.k].hint:`cut its tendrils · ${B.tend.filter(T=>!T.cut).length} plugged in, draining the brain`;
     else h=B.sym?SYM[B.sym.k].hint:`relapse · kill all three · cut a copy’s tendril to knock it down`;
     if(auraK()<1)h='exhausted · build a 5 combo to shake it off';
     top(h,'#d6cbff')}
@@ -2410,7 +2412,7 @@ function hud(){
       B.tend.forEach((T,i)=>{const px=x+w+18+i*17,py=y+6;if(!T.cut)blit(softDot(T.grow>=1?'#c4b5fd':'#7c6aa8'),px,py,.85);else{cx.strokeStyle='rgba(214,203,255,.45)';cx.lineWidth=1.4;cx.beginPath();cx.arc(px,py,4,0,TAU);cx.stroke()}})}
     else{const gap=12,bw=(w-gap*2)/3;B.kids.forEach((K,i)=>{const bx=x+i*(bw+gap);bar(bx,bw,Math.max(0,K.hp/K.max),K.stun>0,K.dead);
       if(!K.dead)note(SYM[K.sym].name.toLowerCase(),bx+bw/2,y+28,'rgba(233,227,255,.7)',12,'center')})}
-    note('Long COVID'+(three?' · relapse':B.stun>0?' · collapsed ×2':''),VW/2,y-8,B.stun>0&&!three?'#ffe08a':'#e9e3ff',15,'center')}
+    note('Long COVID'+(three?' · relapse':B.stun>0?' · collapsed ×'+BOSS.stunK:''),VW/2,y-8,B.stun>0&&!three?'#ffe08a':'#e9e3ff',15,'center')}
   drawNews(VW,VH);drawShout(VW,VH);
   // a screen on top has the words; the banner would only show through behind them
   if(S.banner&&!scr){cx.globalAlpha=Math.min(1,S.banner.t*2);let bf=VW<1000?26:32;cx.font=`italic ${bf}px ${SERIF}`;const bw=cx.measureText(S.banner.text).width,bmax=VW*.62;if(bw>bmax)bf=Math.max(14,bf*bmax/bw);
