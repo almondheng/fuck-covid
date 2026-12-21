@@ -155,7 +155,7 @@ button.opt:disabled{opacity:.45;cursor:default}
 'use strict';
 // ================= tuning =================
 const W=1200,H=750;                 // world size, scaled to fit the screen
-const P={r:22,speed:310,hp:100,slashCd:.22,slashRange:85,slashArc:1.83,slashDmg:34,dashCd:1.1,dashDist:230,dashTime:.13,dashDmg:50,iframes:.8,regen:4,regenDelay:2,playerK:.5};
+const P={r:22,speed:310,hp:100,slashCd:.22,slashRange:85,slashArc:1.83,slashDmg:34,dashCd:1.1,dashDist:230,dashTime:.13,dashDmg:50,iframes:.8,playerK:.5};
 // Variants. Virions can't swim: they ride the current and home in on healthy cells (seek), they never chase you.
 // latch: seconds a virion takes to get into a cell. countK scales how many come. fac*: the factories they make.
 const VARS={
@@ -391,7 +391,7 @@ const runStore={get(){try{const r=JSON.parse(localStorage.getItem('fuckcovid.run
 const fresh=k=>!RUN.seen.includes(k);
 function startStage(i){
   BGNEXT=null;
-  S={stage:i,t:0,over:false,won:false,playing:true,wave:0,between:1.6,queue:0,puffK:null,puffNow:false,lastPuff:-9,
+  S={stage:i,t:0,over:false,won:false,playing:true,wave:0,between:1.6,queue:0,puffK:null,puffNow:false,lastPuff:-9,clearT:0,
      area:0,exitOpen:false,trans:0,transDone:false,
      p:{x:0,y:0,vx:0,vy:0,face:0,hp:P.hp,slash:0,slashT:0,dash:0,dch:1,dashT:0,dashDir:0,inv:0,hitList:null,lastHit:9},
      organ:ORGAN_MAX,alv:[],graph:null,
@@ -515,7 +515,8 @@ function reservoirDown(a){
   // the last one cracks open and Long COVID comes out, its tendrils already reaching for neurons
   const B=S.boss;B.phase=2;B.x=a.x;B.y=a.y;B.wx=0;B.emerge=BOSS.emerge;B.lashT=4;B.seedT=5;B.waveT=3;B.symT=BOSS.emerge+BOSS.symFirst;
   B.tend=[];for(let i=0;i<BOSS.tendN;i++)B.tend.push(newTend(B,BOSS.tendHp));
-  S.banner={text:'Long COVID comes out of hiding',t:2.4};shout('THERE YOU ARE, YOU LITTLE SHIT',{pri:3,col:'#d6cbff',t:1.8});S.flash=.5;S.shake=30;S.stop=.2;sfx('call');
+  // each boss phase you finish counts as an area clear: the T cell's health refills
+  S.p.hp=P.hp;S.banner={text:'Long COVID comes out of hiding · health refilled',t:2.4};shout('THERE YOU ARE, YOU LITTLE SHIT',{pri:3,col:'#d6cbff',t:1.8});S.flash=.5;S.shake=30;S.stop=.2;sfx('call');
   for(let i=0;i<50;i++){const b=Math.random()*7,sp=rnd(150,600);S.parts.push({x:a.x,y:a.y,vx:Math.cos(b)*sp,vy:Math.sin(b)*sp,r:rnd(4,10),t:rnd(.5,1),max:1,c:Math.random()<.5?'#a78bfa':'#2a1d3d'})}
 }
 // knocked to zero, it relapses: three smaller, faster copies, each with one tendril and one of the symptoms
@@ -526,7 +527,7 @@ function relapse(B){
   B.kids=ks.map((k,i)=>{const a=-Math.PI/2+i*TAU/BOSS.kidN;return{kid:true,x:B.x,y:B.y,vx:Math.cos(a)*520,vy:Math.sin(a)*520,r:BOSS.kidR,hp:BOSS.kidHp,max:BOSS.kidHp,
     flash:0,t:Math.random()*7,wx:0,wy:0,psn:0,psnT:0,stun:0,emerge:BOSS.kidEmerge,sym:k,tend:[],dead:false}});
   for(const K of B.kids)K.tend=[newTend(K,BOSS.kidTendHp)];
-  S.banner={text:'Long COVID relapses · kill all three',t:2.6};shout('IT’S BACK',{pri:3,col:'#d6cbff',size:76,t:1.8});S.flash=.6;S.shake=34;S.stop=.3;sfx('big');sfx('call');
+  S.p.hp=P.hp;S.banner={text:'Long COVID relapses · kill all three · health refilled',t:2.6};shout('IT’S BACK',{pri:3,col:'#d6cbff',size:76,t:1.8});S.flash=.6;S.shake=34;S.stop=.3;sfx('big');sfx('call');
   for(let i=0;i<70;i++){const b=Math.random()*7,sp=rnd(150,700);S.parts.push({x:B.x,y:B.y,vx:Math.cos(b)*sp,vy:Math.sin(b)*sp,r:rnd(4,11),t:rnd(.5,1.1),max:1.1,c:['#a78bfa','#2a1d3d','#d6cbff'][i%3]})}
 }
 function kidDie(K){
@@ -729,6 +730,9 @@ function countK(){const vs=STAGE().variants;return STAGE().diff*vs.reduce((s,k)=
 function waveSize(){return Math.round((6+S.wave*5)*countK())}
 // the trickle between beats: how often a virion or two seeps in, and how long after a puff it starts
 const SEEP={gap:[.7,1.5],after:.6};
+// clear the field fast and the next puff doesn't wait for the beat: once at most `few` virions are left for `wait` s
+// (and at least `min` s after the last puff), it comes in early; a wave also follows the last one after `gap` s
+const EARLY={few:1,wait:.5,min:1,gap:1.2};
 function puffSize(){return Math.round((5+S.wave*2)*countK())}
 function makeVirus(k,x,y,vx,vy){
   const V=VARS[k],hp=V.hp*(1+.3*tier());
@@ -1290,8 +1294,9 @@ function step(dt){
   else if(S.queue===0&&S.v.length===0&&!factories&&!S.exitOpen){
     if(S.wave>=WAVES()&&S.area===STAGE().areas.length-1){S.between-=dt;if(S.between<=0){stageEnd(true);return}}
     else if(S.wave>0&&S.wave%WAVES_PER_AREA===0&&S.wave/WAVES_PER_AREA===S.area+1){
-      S.exitOpen=true;S.banner={text:'Area clear. Go deeper →',t:2.2};sfx('big');shout(pick(LINES.clear),{pri:2,col:'#b9ffc9'});
-    }else{S.between-=dt;if(S.between<=0){nextWave();S.between=2.2}}
+      // clearing an area is the only time the T cell heals mid-stage (there's no regen)
+      S.exitOpen=true;p.hp=P.hp;S.banner={text:'Area clear · health refilled. Go deeper →',t:2.2};sfx('big');shout(pick(LINES.clear),{pri:2,col:'#b9ffc9'});
+    }else{S.between-=dt;if(S.between<=0){nextWave();S.between=EARLY.gap}}
   }
   if(S.exitOpen){const e=A.exit;if(Math.hypot(p.x-e.x,p.y-e.y)<EXIT_R)goDeeper()}
   // fever: switches on while the infection is bad; faster you, slower virus, and it costs the organ
@@ -1300,15 +1305,17 @@ function step(dt){
     // in the boss fight the drain is capped, so a pile of factories can't burn the whole brain through Fever
     if(on){let d=PW.feverDrain*dt;if(AREA().boss){d=Math.min(d,Math.max(0,BOSS.feverCap-S.feverUsed));S.feverUsed+=d}S.organ-=d}
     S.fever=on}
-  // a puff comes in on the organ's rhythm (and right away when a wave starts)
+  // a puff comes in on the organ's rhythm (and right away when a wave starts, or early once you've cleared the field)
   const pk=Math.floor((S.t-R.at)/R.gap);
   if(S.puffK===null)S.puffK=pk;
-  if(!S.lock&&S.queue>0&&(S.puffNow||(pk!==S.puffK&&S.t-S.lastPuff>1.5))){S.puffNow=false;puff()}
+  S.clearT=S.v.length<=EARLY.few?S.clearT+dt:0;
+  const early=S.clearT>=EARLY.wait&&S.t-S.lastPuff>EARLY.min;
+  if(!S.lock&&S.queue>0&&(S.puffNow||early||(pk!==S.puffK&&S.t-S.lastPuff>1.5))){S.puffNow=false;S.clearT=0;puff()}
   S.puffK=pk;
   // and between beats, the odd virion seeps in
   S.seepT-=dt;if(S.seepT<=0){S.seepT=rnd(SEEP.gap[0],SEEP.gap[1]);if(!S.lock&&S.queue>0&&S.t-S.lastPuff>SEEP.after)seep()}
   // player
-  p.lastHit+=dt;if(p.lastHit>P.regenDelay)p.hp=Math.min(P.hp,p.hp+P.regen*dt);p.slash=Math.max(0,p.slash-dt);p.slashT=Math.max(0,p.slashT-dt);if(p.dch<maxDash()){p.dash-=dt;if(p.dash<=0){p.dch++;p.dash=p.dch<maxDash()?P.dashCd:0}}p.inv=Math.max(0,p.inv-dt);
+  p.lastHit+=dt;p.slash=Math.max(0,p.slash-dt);p.slashT=Math.max(0,p.slashT-dt);if(p.dch<maxDash()){p.dash-=dt;if(p.dash<=0){p.dch++;p.dash=p.dch<maxDash()?P.dashCd:0}}p.inv=Math.max(0,p.inv-dt);
   if(p.dashT>0){
     p.dashT-=dt;const s=dashDist()/P.dashTime;p.x+=Math.cos(p.dashDir)*s*dt;p.y+=Math.sin(p.dashDir)*s*dt;
     if(p.trail){p.trail.pts.push({x:p.x,y:p.y});if(p.dashT<=0)p.trail=null}
