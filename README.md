@@ -2,7 +2,7 @@
 
 An action game about getting revenge on COVID. You're a killer T cell, and you smash the virus yourself: slash and dash through swarms, rack up combos, and call in backup when things get ugly.
 
-Open `index.html` in a browser to play. It's a single file with no dependencies.
+**Play it at [almondheng.com/fuck-covid](https://almondheng.com/fuck-covid)**, or open `index.html` in a browser. It's a single file with no dependencies.
 
 ## The campaign
 
@@ -28,4 +28,4 @@ Kill virions before they get into cells, and kill the cells that turn into virus
 
 ## Design
 
-The full design is in [docs/design](docs/design/overview.md): stages and the boss, enemies, power-ups and progression, art and UI, and the chaos events. It's a copy of the [Fuck COVID design](https://claude.ai/artifact/SprAR91jzKkvJp8J1LHaiC) Claude Doc, which is where it gets edited.
+The full design is in [docs/design](docs/design/overview.md): stages and the boss, enemies, power-ups and progression, art and UI, and the chaos events.
