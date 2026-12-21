@@ -186,7 +186,7 @@ const ALLIES={
 const POWERS={
   perforin:  {name:'Perforin',bio:'The protein killer T cells use to punch holes in infected cells.',does:'Virus you kill bursts and hurts the virus around it. Your hits poison factories.'},
   clonal:    {name:'Clonal expansion',bio:'T cells copy themselves when they find their target.',does:'Every 15 combo, a clone fights beside you.'},
-  interferon:{name:'Interferon',bio:'A cell under attack sends out an alarm that puts the tissue around it on guard and calls in other immune cells.',does:'A cell that virus latches onto sends out a ring that hurts virus nearby and charges your backup (each cell every 4 s).'},
+  interferon:{name:'Interferon',bio:'A cell under attack sends out an alarm that puts the tissue around it on guard and calls in other immune cells.',does:'A cell under attack, by virus or by Long COVID’s tendrils, sends out a ring that hurts virus nearby and charges your backup (each cell every 4 s).'},
   fever:     {name:'Fever',bio:'Fever slows the virus and speeds up immune cells, but it is hard on the body.',does:'With 3 or more factories up, you move faster and virus moves slower, but the organ takes damage.'},
   memory:    {name:'Memory T cells',bio:'Immune memory answers faster to an infection it has seen before.',does:'After 40 kills of a variant, hit it harder.'},
   fasl:      {name:'Fas ligand',bio:'Killer T cells also carry a death signal that makes infected cells they touch destroy themselves.',does:'Your slash reaches further and sweeps wider.'},
@@ -202,7 +202,7 @@ const EVOS={
 const PICKNAME=id=>(POWERS[id]||EVOS[id]).name;
 // perforin: a kill of yours pops after a moment and hurts the virus around it (pops chain); hits poison factories
 // interferon: a healthy cell that virus latches onto sends out an alarm ring, then rests; each alarm also charges backup
-const PW={poisonDps:12,poisonMax:3,poisonTime:4,popR:75,popDmg:30,popDelay:.07,popKb:220,cloneEvery:15,cloneTime:6,ifnR:280,ifnCd:4,ifnDmg:35,ifnSpeed:950,ifnKb:260,ifnCharge:5,feverAt:3,feverSpeed:1.3,feverSlow:.7,feverDrain:1.2,
+const PW={poisonDps:12,poisonMax:3,poisonTime:4,popR:75,popDmg:30,popDelay:.07,popKb:220,cloneEvery:15,cloneTime:6,ifnR:280,ifnCd:4,ifnDmg:35,ifnSpeed:950,ifnKb:260,ifnCharge:5,ifnTendCharge:2.5,feverAt:3,feverSpeed:1.3,feverSlow:.7,feverDrain:1.2,
   memNeed:40,memK:1.4,rageK:.1,rageMax:5,rageTime:1.5,twinGap:.06,squadK:2,shockR:300,shockPush:700,sentR:110,sentCd:.5,
   migDash:3,migDist:1.3,trailLife:1,trailW:10,exhaustAt:10,
   faslRange:110,faslArc:2.44};
@@ -442,8 +442,9 @@ function auraK(){const B=S.boss,s=B&&B.sym;if(!s||s.k!=='fatigue'||B.dead||S.com
 // ----- tendrils: each one plugs into a neuron and drains the brain until it is cut -----
 function newTend(K,hp){const T={c:null,hp,max:hp,cut:false,regrow:0,grow:0,flash:0,seed:Math.random()*7};plug(K,T);return T}
 // a neuron about 300 px away (a dead one's scar will do), in a direction this body's other tendrils don't use, and not one another tendril has
-// interferon: a cell under attack sends out a ring that hurts virus, then rests; the alarm calls for help, so it charges backup
-function alarm(a){a.ifnCd=PW.ifnCd;a.ifnT=.5;const was=S.charge;addCharge(PW.ifnCharge);if(S.charge>was)S.bkPulse=.45;const g={x:a.x,y:a.y,r:30,hit:new Set()};S.alarms.push(g);S.texts.push({x:a.x,y:a.y-46,s:'alarm!',t:.8,good:true});sfx('whoosh');return g}
+// interferon: a cell under attack sends out a ring that hurts virus, then rests; a virion's attack is a call for help, so it charges backup
+// (a Long COVID tendril's charges less, so a few tendrils don't fill backup while you stand still)
+function alarm(a,charge=PW.ifnCharge){a.ifnCd=PW.ifnCd;a.ifnT=.5;const was=S.charge;addCharge(charge);if(S.charge>was)S.bkPulse=.45;const g={x:a.x,y:a.y,r:30,hit:new Set()};S.alarms.push(g);S.texts.push({x:a.x,y:a.y-46,s:'alarm!',t:.8,good:true});sfx('whoosh');return g}
 function plug(K,T){
   const used=new Set(),dirs=[];
   for(const Q of allBodies())for(const U of Q.tend)if(U!==T&&!U.cut&&U.c){used.add(U.c);if(Q===K)dirs.push(Math.atan2(U.c.y-K.y,U.c.x-K.x))}
@@ -613,7 +614,7 @@ function stepBody(K,dt){
     const far=Math.hypot(T.c.x-K.x,T.c.y-K.y);
     if(far>BOSS.tendMax){const c0=T.c,g0=T.grow;plug(K,T);if(Math.hypot(T.c.x-K.x,T.c.y-K.y)>far*.8){T.c=c0;T.grow=g0}else continue}
     // a tendril in a living neuron is an attack on it too: with interferon the neuron sounds its alarm
-    if(T.grow>=1){S.organ-=BOSS.tendDrain*dt;if(has('interferon')&&T.c.state==='ok'&&!(T.c.ifnCd>0))alarm(T.c)}
+    if(T.grow>=1){S.organ-=BOSS.tendDrain*dt;if(has('interferon')&&T.c.state==='ok'&&!(T.c.ifnCd>0))alarm(T.c,PW.ifnTendCharge)}
   }
 }
 
@@ -1004,6 +1005,12 @@ function kill(v,ang){
   sfx('pop');
 }
 // a kill by your backup: still splats, half points, but no combo (the kills that feel best are yours)
+// a cell's alarm hurts virus, but the kill is the cell's like a backup kill: no combo and no kill charge for you
+function cellHit(v,dmg,ang,kb){
+  if(v.dead)return;
+  v.hp-=dmg;v.flash=.08;v.latch=null;const kk=v.party?.15:1;v.vx+=Math.cos(ang)*kb*kk;v.vy+=Math.sin(ang)*kb*kk;
+  if(v.hp<=0){if(v.party)kill(v,ang);else allyKill(v)}else sfx('hit');
+}
 function allyKill(v){
   if(v.dead)return;
   if(v.party){v.hp-=60;v.flash=.08;if(v.hp<=0)kill(v,0);return}v.dead=true;S.kills++;S.score+=Math.round(VARS[v.k].score*.5);
@@ -1379,7 +1386,7 @@ function step(dt){
       if(S.mask>0){const g=Math.atan2(v.y-a.y,v.x-a.x);v.vx=Math.cos(g)*JK.maskBounce;v.vy=Math.sin(g)*JK.maskBounce;v.x=a.x+Math.cos(g)*(41+v.r);v.y=a.y+Math.sin(g)*(41+v.r);
         if(Math.random()<.25)S.texts.push({x:a.x,y:a.y-46,s:'masked',t:.5,good:true});break}
       // interferon: a rested cell sounds the alarm instead: the attacker dies on the spot and a ring runs out that hurts virus
-      if(has('interferon')&&!(a.ifnCd>0)){const g=Math.atan2(v.y-a.y,v.x-a.x);alarm(a).hit.add(v);if(v.party)damage(v,PW.ifnDmg*dmgK(),g,PW.ifnKb);else kill(v,g);break}
+      if(has('interferon')&&!(a.ifnCd>0)){const g=Math.atan2(v.y-a.y,v.x-a.x);alarm(a).hit.add(v);if(v.party)cellHit(v,PW.ifnDmg*dmgK(),g,PW.ifnKb);else allyKill(v);break}
       v.latch=a;v.latchT=v.latchMax=v.seed?BOSS.seedLatch:V.latch;v.latchA=Math.atan2(v.y-a.y,v.x-a.x);
       S.texts.push({x:a.x,y:a.y-46,s:'latching on!',t:.8,bad:true});break}}
   }
@@ -1419,7 +1426,7 @@ function step(dt){
   S.pops=S.pops.filter(q=>q.t>0||q.vis>0);
   // interferon alarms: a ring runs out from the cell under attack and hurts each virion once as it passes
   for(const g of S.alarms){g.r+=PW.ifnSpeed*dt;
-    for(const v of S.v){if(v.dead||g.hit.has(v)||spared(v))continue;if(Math.hypot(v.x-g.x,v.y-g.y)<g.r+v.r){g.hit.add(v);damage(v,PW.ifnDmg*dmgK(),Math.atan2(v.y-g.y,v.x-g.x),PW.ifnKb)}}
+    for(const v of S.v){if(v.dead||g.hit.has(v)||spared(v))continue;if(Math.hypot(v.x-g.x,v.y-g.y)<g.r+v.r){g.hit.add(v);cellHit(v,PW.ifnDmg*dmgK(),Math.atan2(v.y-g.y,v.x-g.x),PW.ifnKb)}}
     // ...and Long COVID: its bodies and any of its tendrils the ring has reached
     if(S.boss&&S.boss.phase>=2){
       for(const K of bodies())if(!g.hit.has(K)&&Math.hypot(K.x-g.x,K.y-g.y)<g.r+K.r){g.hit.add(K);hitBoss(PW.ifnDmg*dmgK(),Math.atan2(K.y-g.y,K.x-g.x),'ally',K)}
@@ -1567,7 +1574,7 @@ function showPick(next){
 // (it's yours once you clear the stage; failing it retries the stage from how you started it)
 function vaxPick(boost){
   const opts=two(Object.keys(EVOS).filter(k=>!RUN.evos.includes(k)&&!S.gotEvos.includes(k)));if(!opts.length)return;
-  S.paused=true;touch.slashHeld=false;for(const k in keys)keys[k]=false;
+  S.paused=true;touch.slashHeld=false;touch.moveId=touch.actId=touch.btn=null;touch.vx=touch.vy=0;for(const k in keys)keys[k]=false;
   fillPick(EVOS,opts,boost?'Boosted':'Vaccinated','Choose an evolution',
     'Your vaccine trained your T cell. The fight is paused. Clear this stage to keep it for the campaign.',
     chooseEvo,VACCINE.pickArm);
