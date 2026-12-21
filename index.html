@@ -41,7 +41,7 @@ button{font:italic 19px/1 var(--serif);color:#0a2614;border:0;border-radius:999p
 button:hover{transform:translateY(-1px);box-shadow:0 0 0 1.5px rgba(235,255,240,.95),0 0 34px rgba(120,240,160,.6),0 10px 24px rgba(0,0,0,.45),inset 0 -6px 12px rgba(20,80,45,.35)}
 button.quiet{background:rgba(255,255,255,.03);color:#ffe6ed;box-shadow:0 0 0 1.5px rgba(255,214,226,.36),0 0 16px rgba(255,150,180,.12)}
 button.quiet:hover{box-shadow:0 0 0 1.5px rgba(255,224,232,.6),0 0 22px rgba(255,150,180,.25)}
-button:focus-visible{outline:2px solid #fff;outline-offset:4px}
+button:focus-visible{outline:2px solid #fff;outline-offset:4px}#pOpts:focus{outline:none}
 button.small-btn{font-size:16px;padding:9px 20px 10px;min-height:40px;margin-top:4px}
 button[aria-pressed="false"]{color:rgba(255,230,237,.6)}
 .stats{display:grid;grid-template-columns:auto auto;justify-content:start;gap:4px 28px;margin:4px 0 20px;font-variant-numeric:tabular-nums}
@@ -122,7 +122,7 @@ button.opt:disabled{opacity:.45;cursor:default}
     <div class="date" id="pDate"></div>
     <h2 id="pTitle"></h2>
     <p id="pText"></p>
-    <div class="opts" id="pOpts"></div>
+    <div class="opts" id="pOpts" tabindex="-1"></div>
     <p class="small" id="pHave"></p>
   </div>
 </div>
@@ -782,6 +782,8 @@ function nextWave(){
 
 // ================= input =================
 addEventListener('keydown',e=>{keys[e.code]=true;
+  // on the pick screen the arrow keys step between the options
+  if(scr==='pickScr'&&/^Arrow/.test(e.code)){const o=[...$('pOpts').children].filter(b=>!b.disabled);if(o.length){e.preventDefault();const i=o.indexOf(document.activeElement),d=e.code==='ArrowLeft'||e.code==='ArrowUp'?-1:1;o[i<0?(d>0?0:o.length-1):(i+d+o.length)%o.length].focus()}return}
   if(e.code==='Escape'||e.code==='KeyP'){if(S&&S.pauseMenu){e.preventDefault();resumeGame();return}if(S&&S.playing&&!S.paused){e.preventDefault();pauseGame();return}}
   if(!S||!S.playing||S.paused)return;
   if(e.code==='KeyJ'||e.code==='Space'){e.preventDefault();slash()}
@@ -1554,8 +1556,10 @@ function fillPick(pool,opts,date,title,text,onPick,arm){
     box.appendChild(b);
   }
   show('pickScr');
-  if(arm)setTimeout(()=>{for(const b of box.children)b.disabled=false;box.firstChild.focus({preventScroll:true})},arm*1000);
-  else box.firstChild.focus({preventScroll:true});
+  // focus the row, not an option: neither looks chosen until you choose, and a key still held from the fight can't pick one
+  // (Tab or an arrow key steps onto the options)
+  if(arm)setTimeout(()=>{for(const b of box.children)b.disabled=false},arm*1000);
+  box.focus({preventScroll:true});
 }
 // A or B: each pick offers two at random from the ones you don't have yet
 const two=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,2)};
