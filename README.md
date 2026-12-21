@@ -97,4 +97,6 @@ Controls: WASD to move, mouse to aim, click or J to slash, right click or Shift 
 
 On a phone the game is played sideways. Held upright, a "Turn your phone sideways" screen covers it and the fight pauses. On Android, starting a game also goes full screen and locks landscape; iPhone doesn't allow that, so the prompt does the job.
 
+**Performance.** A device that keeps missing frames drops the canvas resolution, from sharp 2× to 1.5× and then 1×. "Missing frames" means two seconds in a row below 50 fps, or well below the best rate it has shown (so a phone in low-power mode, which runs at 30 Hz anyway, isn't counted as slow). The next area's background, a few hundred ms of per-pixel shading, is built ahead a few ms a frame during play or while the stage card is up, so moving between areas no longer freezes. Kill stains are painted once into the background instead of being redrawn every frame.
+
 Single file: open `index.html` in a browser. No dependencies.

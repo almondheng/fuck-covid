@@ -390,6 +390,7 @@ const runStore={get(){try{const r=JSON.parse(localStorage.getItem('fuckcovid.run
   set(r){try{localStorage.setItem('fuckcovid.run',JSON.stringify(r))}catch(e){}}};
 const fresh=k=>!RUN.seen.includes(k);
 function startStage(i){
+  BGNEXT=null;
   S={stage:i,t:0,over:false,won:false,playing:true,wave:0,between:1.6,queue:0,puffK:null,puffNow:false,lastPuff:-9,
      area:0,exitOpen:false,trans:0,transDone:false,
      p:{x:0,y:0,vx:0,vy:0,face:0,hp:P.hp,slash:0,slashT:0,dash:0,dch:1,dashT:0,dashDir:0,inv:0,hitList:null,lastHit:9},
@@ -923,7 +924,7 @@ function hitSpike(a,dmg){
   S.texts.push({x:a.x,y:a.y-50,s:'grab the spike fragments',t:1.4});
   S.shake=Math.max(S.shake,14);S.flash=.2;sfx('big');
 }
-function splatAt(x,y,r,n){S.splats.push({x,y,r,blobs:Array.from({length:n},()=>({a:Math.random()*7,d:rnd(.6,1.5),r:rnd(.25,.6)}))});if(S.splats.length>140)S.splats.shift()}
+function splatAt(x,y,r,n){S.splats.push({x,y,r,blobs:Array.from({length:n},()=>({a:Math.random()*7,d:rnd(.6,1.5),r:rnd(.25,.6)}))});if(S.splats.length>160)S.splats.splice(0,40)}
 function hitFactory(a,dmg,ang,byAlly,quiet){
   if(!byAlly){dmg*=memK(a.k);if(has('perforin')&&!quiet){a.psn=Math.min(PW.poisonMax,(a.psn||0)+1);a.psnT=PW.poisonTime}}
   a.hp-=dmg;if(!quiet)a.flash=.1;
@@ -1533,7 +1534,7 @@ function showCard(i){
   const al=ALLIES[st.ally];
   const esc=RUN.vax>0?st.variants.filter(fresh):[];
   $('cNew').textContent=(st.boss?`Final boss: Long COVID. Cut its tendrils, live through its symptoms, and don’t trust it when it goes down. Variants: ${vs}.`:`New backup: ${al.name}, ${al.job}. Variant: ${vs}.`)+(esc.length?` ${esc.map(k=>VARS[k].name).join(' and ')} partly dodges your vaccine: find a booster bubble.`:'');
-  show('cardScr');$('cGo').onclick=()=>{ensureAudio();show(null);startStage(i)};
+  BGNEXT=[i,0];show('cardScr');$('cGo').onclick=()=>{ensureAudio();show(null);startStage(i)};
   $('cGo').focus();
 }
 // the pick screen: one button per option; arm>0 holds the buttons back a moment, so a key or click meant for the fight can't pick
@@ -1686,9 +1687,21 @@ function sfx(k){
 // What doesn't move (tissue, tubes, host cells) is baked once per area into cached canvases; creatures are lit balls
 // with spikes and surface details placed in 3D each frame, so they roll. No ctx.filter: Safari lacks it.
 const TAU=Math.PI*2;
-let RS=1;const SPR=new Map(),GEO=new Map(),BG={key:'',cv:null};
-function resize(){dpr=Math.min(2,devicePixelRatio||1);cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;scale=Math.min(innerWidth/W,innerHeight/H);ox=(innerWidth-W*scale)/2;oy=(innerHeight-H*scale)/2;
-  const rs=Math.max(.5,Math.ceil(scale*dpr*4)/4);if(rs!==RS){RS=rs;SPR.clear();GEO.clear();BG.key=''}}
+let RS=1;const SPR=new Map(),GEO=new Map();
+// adaptive resolution: a device that keeps missing frames gets fewer pixels to fill (sharp 2x, then 1.5x, then 1x).
+// Its pace is the best it has managed (a phone in low-power mode runs at 30 Hz anyway); below that, or below 50 fps, two windows running is slow
+// (a window is a second or 60 frames; a gap over 250 ms is a hitch or a hidden tab, not the pace)
+const RES=[2,1.5,1],PACE={lv:0,gaps:[],sum:0,best:1e9,bad:0,wait:0};
+function watchPace(gap){
+  if(!(gap>0&&gap<250)||document.hidden)return;
+  const P=PACE;P.gaps.push(gap);P.sum+=gap;if(P.gaps.length<60&&!(P.sum>=1000&&P.gaps.length>=8))return;
+  const m=P.gaps.sort((a,b)=>a-b)[P.gaps.length>>1];P.gaps.length=0;P.sum=0;P.best=Math.min(P.best,m);
+  if(P.wait>0){P.wait--;return}
+  const slow=S&&S.playing&&!S.paused&&S.trans<=0&&m>Math.max(P.best*1.3+1,20);P.bad=slow?P.bad+1:0;
+  if(P.bad>=2&&P.lv<RES.length-1&&Math.min(2,devicePixelRatio||1)>RES[P.lv+1]){P.lv++;P.bad=0;P.wait=2;resize()}
+}
+function resize(){dpr=Math.min(RES[PACE.lv],devicePixelRatio||1);cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;scale=Math.min(innerWidth/W,innerHeight/H);ox=(innerWidth-W*scale)/2;oy=(innerHeight-H*scale)/2;
+  const rs=Math.max(.5,Math.ceil(scale*dpr*4)/4);if(rs!==RS){RS=rs;SPR.clear();GEO.clear();BGB.clear();BGJOB=null}}
 addEventListener('resize',resize);
 // held upright on a phone, the rotate prompt covers the game, so the fight pauses behind it
 const upright=matchMedia('(orientation:portrait) and (pointer:coarse) and (hover:none)');
@@ -1747,20 +1760,27 @@ function sdSeg(x,y,ax,ay,bx,by){const px=x-ax,py=y-ay,dx=bx-ax,dy=by-ay,t=clamp(
 function smin(a,b,k){const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k*.25}
 // a relief sampled over w×h pixels at k pixels per world unit from world (x0,y0): height, coverage, material,
 // exposure (1 open, 0 down in a crevice) and how much of something underneath (a nucleus, a lumen) shows through
-function relief(w,h,k,x0,y0,field){const N=w*h,G={w,h,k,H:new Float32Array(N),M:new Float32Array(N),T:new Uint8Array(N),A:new Float32Array(N),U:new Float32Array(N)},o={};
-  for(let j=0;j<h;j++){const y=y0+(j+.5)/k;for(let i=0;i<w;i++){o.h=0;o.m=0;o.mat=1;o.a1=1;o.a2=0;field(x0+(i+.5)/k,y,o,k);const p=j*w+i;G.H[p]=o.h;G.M[p]=o.m;G.T[p]=o.mat;G.A[p]=o.a1;G.U[p]=o.a2}}
-  return G}
+// (each of these works in bands of rows; the G versions stop after each band, so a big one can be built a few ms a frame)
+const runG=g=>{let r;while(!(r=g.next()).done);return r.value};
+function reliefNew(w,h,k){const N=w*h;return{w,h,k,H:new Float32Array(N),M:new Float32Array(N),T:new Uint8Array(N),A:new Float32Array(N),U:new Float32Array(N)}}
+function reliefRows(G,x0,y0,field,j0,j1){const {w,k}=G,o={};
+  for(let j=j0;j<j1;j++){const y=y0+(j+.5)/k;for(let i=0;i<w;i++){o.h=0;o.m=0;o.mat=1;o.a1=1;o.a2=0;field(x0+(i+.5)/k,y,o,k);const p=j*w+i;G.H[p]=o.h;G.M[p]=o.m;G.T[p]=o.mat;G.A[p]=o.a1;G.U[p]=o.a2}}}
+function relief(w,h,k,x0,y0,field){const G=reliefNew(w,h,k);reliefRows(G,x0,y0,field,0,h);return G}
+function* reliefG(w,h,k,x0,y0,field){const G=reliefNew(w,h,k),n=Math.max(1,Math.round(24000/w));for(let j=0;j<h;j+=n){reliefRows(G,x0,y0,field,j,Math.min(h,j+n));yield}return G}
 const reliefSq=(ext,k,field)=>{const n=Math.ceil(ext*2*k);return relief(n,n,k,-ext,-ext,field)};
-function shadeRelief(G,shade){const {w,h,k,H,M,T,A,U}=G,c=mk(w,h),q=c.getContext('2d'),img=q.createImageData(w,h),D=img.data,col=[0,0,0,1];
-  for(let j=0;j<h;j++)for(let i=0;i<w;i++){const p=j*w+i;if(M[p]<=0)continue;
+function shadeRows(G,shade,D,j0,j1){const {w,h,k,H,M,T,A,U}=G,col=[0,0,0,1];
+  for(let j=j0;j<j1;j++)for(let i=0;i<w;i++){const p=j*w+i;if(M[p]<=0)continue;
     let nx=-(H[i<w-1?p+1:p]-H[i>0?p-1:p])*k*.5,ny=-(H[j<h-1?p+w:p]-H[j>0?p-w:p])*k*.5,nz=1;const l=Math.hypot(nx,ny,nz);nx/=l;ny/=l;nz/=l;
-    col[3]=1;shade(col,nx,ny,nz,T[p],A[p],U[p]);const p4=p*4;D[p4]=col[0];D[p4+1]=col[1];D[p4+2]=col[2];D[p4+3]=M[p]*col[3]*255}
-  q.putImageData(img,0,0);return c}
+    col[3]=1;shade(col,nx,ny,nz,T[p],A[p],U[p]);const p4=p*4;D[p4]=col[0];D[p4+1]=col[1];D[p4+2]=col[2];D[p4+3]=M[p]*col[3]*255}}
+function shadeRelief(G,shade){const c=mk(G.w,G.h),q=c.getContext('2d'),img=q.createImageData(G.w,G.h);shadeRows(G,shade,img.data,0,G.h);q.putImageData(img,0,0);return c}
+function* shadeReliefG(G,shade){const c=mk(G.w,G.h),q=c.getContext('2d'),img=q.createImageData(G.w,G.h),n=Math.max(1,Math.round(40000/G.w));
+  for(let j=0;j<G.h;j+=n){shadeRows(G,shade,img.data,j,Math.min(G.h,j+n));yield}q.putImageData(img,0,0);return c}
 // a soft box blur, twice over, for what's out of focus
-function blur(cv,r){const q=cv.getContext('2d'),w=cv.width,h=cv.height,img=q.getImageData(0,0,w,h),d=img.data,b=new Float32Array(Math.max(w,h)*4);
+function blur(cv,r){runG(blurG(cv,r))}
+function* blurG(cv,r){const q=cv.getContext('2d'),w=cv.width,h=cv.height,img=q.getImageData(0,0,w,h),d=img.data,b=new Float32Array(Math.max(w,h)*4);
   const run=(n,stride,start)=>{for(let i=0;i<n;i++){const p=(start+i*stride)*4;b[i*4]=d[p];b[i*4+1]=d[p+1];b[i*4+2]=d[p+2];b[i*4+3]=d[p+3]}
     for(let i=0;i<n;i++){let s0=0,s1=0,s2=0,s3=0;for(let j=-r;j<=r;j++){const k=clamp(i+j,0,n-1)*4;s0+=b[k];s1+=b[k+1];s2+=b[k+2];s3+=b[k+3]}const p=(start+i*stride)*4,c=2*r+1;d[p]=s0/c;d[p+1]=s1/c;d[p+2]=s2/c;d[p+3]=s3/c}};
-  for(let k=0;k<2;k++){for(let y=0;y<h;y++)run(w,1,y*w);for(let x=0;x<w;x++)run(h,w,x)}
+  for(let k=0;k<2;k++){for(let y=0;y<h;y++){run(w,1,y*w);if(y%96===95)yield}for(let x=0;x<w;x++){run(h,w,x);if(x%96===95)yield}}
   q.putImageData(img,0,0)}
 const LR=(()=>{const l=Math.hypot(.5,.72,.62);return[-.5/l,-.72/l,.62/l]})(),HV=(()=>{const x=LR[0],y=LR[1],z=LR[2]+1,l=Math.hypot(x,y,z);return[x/l,y/l,z/l]})();
 // the medical render look: light wrapped round soft tissue, a little glow through thin edges, a wet highlight, a rim
@@ -1815,23 +1835,25 @@ function decoH(d,x,y){
   if(d==='folds'){const m=((y-30-Math.sin(x*.018)*24)%88+88)%88,e=Math.min(m,88-m);return 6*Math.exp(-e*e/70)}
   if(d==='loops'){const q=Math.hypot(x-620,y-360);if(q<70||q>470)return 0;const m=((q-90)%55+55)%55,e=Math.min(m,55-m);return 4*Math.exp(-e*e/16)}
   return 0}
-function bgCanvas(){
-  const st=STAGE(),A=AREA(),L=LOOK[st.id],op=S.opens||[mouth()],BK=scale*dpr,key=`${st.id}${S.area}|${BK}|${op.map(m=>(m.x|0)+','+(m.y|0)).join(';')}`;
-  if(BG.key===key)return BG.cv;
-  const cw=Math.ceil(W*BK),ch=Math.ceil(H*BK),cvs=BG.cv&&BG.cv.width===cw&&BG.cv.height===ch?BG.cv:mk(cw,ch),c=cvs.getContext('2d');
-  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cw,ch);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
-  const sd=st.id.length*31+S.area*7+1,TA=c01(L.tis);
+// The background has a base (blurred tissue, the tubes): a few hundred ms of per-pixel shading that depends only on the area and the
+// resolution, so the next area's is built ahead, a few ms a frame, while you play or read the stage card
+const BGB=new Map();let BGJOB=null,BGNEXT=null;
+function* bgBaseG(si,ai,BK){
+  const st=STAGES[si],A=st.areas[ai],L=LOOK[st.id];
+  const cw=Math.ceil(W*BK),ch=Math.ceil(H*BK),cvs=mk(cw,ch),c=cvs.getContext('2d');
+  c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+  const sd=st.id.length*31+ai*7+1,TA=c01(L.tis);
   // tissue, out of focus: a coarse relief of packed cells, blurred and scaled up
   const kl=.5,pad=14,tw=Math.ceil((W+pad*2)*kl),th=Math.ceil((H+pad*2)*kl);
-  const tis=shadeRelief(relief(tw,th,kl,-pad,-pad,(x,y,o)=>{vor(x,y,48,sd);const e=clamp((V2-V1)*.5/15,0,1);o.h=15*Math.sqrt(e*(2-e))+(fbm(x/26,y/26,sd+5,2)-.5)*3+decoH(A.deco,x,y);o.m=1;o.a1=.55+.45*e;o.a2=Math.exp(-V1*V1/60)*.9}),
+  const tis=yield* shadeReliefG(yield* reliefG(tw,th,kl,-pad,-pad,(x,y,o)=>{vor(x,y,48,sd);const e=clamp((V2-V1)*.5/15,0,1);o.h=15*Math.sqrt(e*(2-e))+(fbm(x/26,y/26,sd+5,2)-.5)*3+decoH(A.deco,x,y);o.m=1;o.a1=.55+.45*e;o.a2=Math.exp(-V1*V1/60)*.9}),
     wet([null,TA],{nuc:mixc(TA,[.15,.02,.06],.55),ks:.22,shin:16,sss:.25,rk:.22}));
-  blur(tis,2);c.drawImage(tis,-pad*BK,-pad*BK,tw/kl*BK,th/kl*BK);
+  yield* blurG(tis,2);c.drawImage(tis,-pad*BK,-pad*BK,tw/kl*BK,th/kl*BK);
   c.fillStyle='rgba(14,2,6,.36)';c.fillRect(0,0,cw,ch);
   // the tubes, in focus: a rounded wet lip and a deep lumen
   const segs=[];for(const p of A.paths)for(let i=3;i+1<p.length;i+=2){const ax=p[i-2],ay=p[i-1],bx=p[i],by=p[i+1],hw=p[0]/2,m=hw+14;segs.push([ax,ay,bx,by,hw,Math.min(ax,bx)-m,Math.max(ax,bx)+m,Math.min(ay,by)-m,Math.max(ay,by)+m])}
   const tubeD=(x,y)=>{let d=1e9;for(const s of segs){if(x<s[5]||x>s[6]||y<s[7]||y>s[8])continue;const e=sdSeg(x,y,s[0],s[1],s[2],s[3])-s[4];if(e<d)d=e}return d};
   const kt=Math.min(BK,1.5),gw=Math.ceil(W*kt),gh=Math.ceil(H*kt);
-  const tub=shadeRelief(relief(gw,gh,kt,0,0,(x,y,o)=>{const d=tubeD(x,y);if(d>13)return;o.m=d<7?1:clamp((13-d)/6,0,1);const lip=6*Math.exp(-(d+2)*(d+2)/64);
+  const tub=yield* shadeReliefG(yield* reliefG(gw,gh,kt,0,0,(x,y,o)=>{const d=tubeD(x,y);if(d>13)return;o.m=d<7?1:clamp((13-d)/6,0,1);const lip=6*Math.exp(-(d+2)*(d+2)/64);
       o.h=d<0?lip-8*sstep(0,-14,d)+(fbm(x/16,y/16,sd+9,2)-.5)*2.5:lip;o.a2=sstep(-3,-16,d)}),
     wet([null,c01(L.wall)],{nuc:c01(L.lumen),nk:1,ks:.4,shin:30,rim:[1,.85,.9],sss:.2,rk:.3}));
   c.drawImage(tub,0,0,gw/kt*BK,gh/kt*BK);
@@ -1839,10 +1861,33 @@ function bgCanvas(){
   // mucus drifting in the lumen
   const r2=seeded(sd+3),fl=rgb(mix(L.wall,'#ffffff',.45));
   for(let i=0;i<300;i++){const x=r2()*W,y=r2()*H,rr2=1+r2()*2.6,a=.05+r2()*.14;if(tubeD(x,y)<-6){c.fillStyle=`rgba(${fl},${a})`;c.beginPath();c.arc(x,y,rr2,0,TAU);c.fill()}}
-  // every opening the virus can come in by is a dark tube end
-  for(const m of op){const R=m.w*.95,g=c.createRadialGradient(m.x,m.y,0,m.x,m.y,R);g.addColorStop(0,'rgba(8,2,5,.85)');g.addColorStop(.5,'rgba(8,2,5,.42)');g.addColorStop(1,'rgba(8,2,5,0)');c.fillStyle=g;c.beginPath();c.arc(m.x,m.y,R,0,TAU);c.fill()}
   const g=c.createRadialGradient(W/2,H/2,380,W/2,H/2,820);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.42)');c.fillStyle=g;c.fillRect(0,0,W,H);
-  BG.key=key;BG.cv=cvs;prebakeCells();return cvs;
+  return cvs;
+}
+// (at most two kept: the area you're in and the one after)
+function keepBase(key,cv){if(BGB.size>=2)BGB.delete(BGB.keys().next().value);BGB.set(key,cv);return cv}
+function bgBase(si,ai,BK){const key=si+'|'+ai+'|'+BK,cv=BGB.get(key);if(cv)return cv;
+  const job=BGJOB&&BGJOB.key===key?BGJOB.g:bgBaseG(si,ai,BK);if(BGJOB&&BGJOB.key===key)BGJOB=null;return keepBase(key,runG(job))}
+// what comes next: the stage whose card is showing, else the next area, else the next stage's first
+function upcoming(){if(BGNEXT)return BGNEXT;if(!S)return null;if(S.area+1<STAGES[S.stage].areas.length)return[S.stage,S.area+1];return S.stage+1<STAGES.length?[S.stage+1,0]:null}
+function buildAhead(ms){const u=upcoming();if(!u)return;const BK=scale*dpr,key=u[0]+'|'+u[1]+'|'+BK;if(BGB.has(key))return;
+  if(!BGJOB||BGJOB.key!==key)BGJOB={key,g:bgBaseG(u[0],u[1],BK)};
+  const t0=performance.now();while(performance.now()-t0<ms){const r=BGJOB.g.next();if(r.done){keepBase(key,r.value);BGJOB=null;return}}}
+// What's drawn each frame: the base, the openings the virus comes in by, and the stains from kills. Stains never move, so each is
+// painted in once rather than every frame; the canvas starts again in a new area, or when the oldest stains go (40 at a time, so rarely)
+const STN={cv:null,key:'',head:null,n:0};
+function stainedBg(){
+  const op=S.opens||[mouth()],BK=scale*dpr,key=`${S.stage}|${S.area}|${BK}|${op.map(m=>(m.x|0)+','+(m.y|0)).join(';')}`,sp=S.splats,fresh=STN.key!==key;
+  if(fresh||sp[0]!==STN.head||sp.length<STN.n){
+    const b=bgBase(S.stage,S.area,BK),cw=b.width,ch=b.height;if(!STN.cv||STN.cv.width!==cw||STN.cv.height!==ch)STN.cv=mk(cw,ch);
+    const c=STN.cv.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cw,ch);c.drawImage(b,0,0);c.setTransform(BK,0,0,BK,0,0);
+    // every opening the virus can come in by is a dark tube end
+    for(const m of op){const R=m.w*.95,g=c.createRadialGradient(m.x,m.y,0,m.x,m.y,R);g.addColorStop(0,'rgba(8,2,5,.85)');g.addColorStop(.5,'rgba(8,2,5,.42)');g.addColorStop(1,'rgba(8,2,5,0)');c.fillStyle=g;c.beginPath();c.arc(m.x,m.y,R,0,TAU);c.fill()}
+    STN.key=key;STN.head=sp[0];STN.n=0;if(fresh)prebakeCells()}
+  if(STN.n<sp.length){const c=STN.cv.getContext('2d');c.setTransform(BK,0,0,BK,0,0);c.fillStyle='rgba(140,14,32,.42)';
+    for(let i=STN.n;i<sp.length;i++){const s=sp[i];c.beginPath();c.arc(s.x,s.y,s.r,0,TAU);for(const q of s.blobs){const bx=s.x+Math.cos(q.a)*s.r*q.d,by=s.y+Math.sin(q.a)*s.r*q.d;c.moveTo(bx+s.r*q.r,by);c.arc(bx,by,s.r*q.r,0,TAU)}c.fill()}
+    STN.n=sp.length}
+  return STN.cv;
 }
 
 // ----- host cells: lit reliefs, one per organ, cell type and state; the shape is baked once and shaded per state -----
@@ -2085,7 +2130,7 @@ function draw(){
   const st=STAGE(),A=AREA(),sx=(Math.random()-.5)*S.shake,sy=(Math.random()-.5)*S.shake;
   cx.save();cx.translate(ox+sx,oy+sy);cx.scale(scale,scale);cx.k=scale*dpr;
   cx.beginPath();cx.rect(-30,-30,W+60,H+60);cx.clip();
-  {const b=bgCanvas();cx.save();cx.setTransform(1,0,0,1,0,0);cx.drawImage(b,Math.round((ox+sx)*dpr),Math.round((oy+sy)*dpr));cx.restore()}
+  {const b=stainedBg();cx.save();cx.setTransform(1,0,0,1,0,0);cx.drawImage(b,Math.round((ox+sx)*dpr),Math.round((oy+sy)*dpr));cx.restore()}
   // the current, as drifting flecks
   cx.lineCap='round';
   for(const q of S.streaks){const sp=Math.hypot(q.vx,q.vy);if(sp<8)continue;cx.strokeStyle=`rgba(255,226,234,${.2*Math.min(1,q.t)})`;cx.lineWidth=2.5;cx.beginPath();cx.moveTo(q.x,q.y);cx.lineTo(q.x-q.vx*.14,q.y-q.vy*.14);cx.stroke()}
@@ -2094,9 +2139,7 @@ function draw(){
     const e=A.exit,pulse=.5+.5*Math.sin(S.t*6);
     glow(cx,e.x,e.y,EXIT_R*1.6+14*pulse,'126,231,135',.3+.15*pulse);glowArc(e.x,e.y,EXIT_R*.75,0,TAU,'150,255,170',3,.8);
   }
-  // stains from kills
-  cx.fillStyle='rgba(140,14,32,.42)';
-  for(const s of S.splats){cx.beginPath();cx.arc(s.x,s.y,s.r,0,TAU);for(const b of s.blobs){const bx=s.x+Math.cos(b.a)*s.r*b.d,by=s.y+Math.sin(b.a)*s.r*b.d;cx.moveTo(bx+s.r*b.r,by);cx.arc(bx,by,s.r*b.r,0,TAU)}cx.fill()}
+  // stains from kills are painted into the background (stainedBg)
   // nets thrown by neutrophils
   for(const n of S.nets){cx.strokeStyle=`rgba(225,240,255,${.5*Math.min(1,n.t)})`;cx.lineWidth=1.6;cx.beginPath();for(let i=0;i<10;i++){const a=n.seed+i*.63;cx.moveTo(n.x+Math.cos(a)*n.r,n.y+Math.sin(a)*n.r);cx.lineTo(n.x+Math.cos(a+2.6)*n.r,n.y+Math.sin(a+2.6)*n.r)}cx.stroke()}
   // cells: healthy, latched (flashing), factory (pulsing, with a ring to the next burst), dead (a scar that regrows)
@@ -2483,14 +2526,16 @@ function hints(){
 }
 
 function frame(now){
-  const dt=Math.min(.033,(now-last)/1000||0);last=now;
+  watchPace(now-last);const dt=Math.min(.033,(now-last)/1000||0);last=now;
   if(S&&S.playing&&!S.paused)step(dt);
   draw();
+  // build the next area's background in spare time: a little during play, more while a card or menu is up
+  if(!BAKEQ.length)buildAhead(S&&S.playing&&!S.paused?3:10);
   requestAnimationFrame(frame);
 }
 refreshStart();resize();requestAnimationFrame(frame);
 // test hook: lets automated playtests drive the game
-window.__fc={makeVirus,damage,kill,hitFactory,show,shout,dropJunk,useJunk,breaking,achoo,partyStart,NEWSK,JK,LINES,draw,chooseEvo,vaxPick,unstoppable,PW,BACKUP,hitBoss,BOSS,SYM,bodies,allBodies,tendPts,tendHit,hitTendril,collapse,endSym,get bossUp(){return bossUp()},auraK,showPick,POWERS,EVOS,slashR,slashA,strike,get S(){return S},get RUN(){return RUN},set RUN(r){RUN=r},stageEnd,showCard,step,popBubble,hitBubble,openings,routeTo,hitSpike,enterArea,slash,dash,callBackup,startStage,keys,mouse,touch,STAGES,VARS,flowAt,mouth,rv};
+window.__fc={PACE,RES,buildAhead,get dpr(){return dpr},makeVirus,damage,kill,hitFactory,show,shout,dropJunk,useJunk,breaking,achoo,partyStart,NEWSK,JK,LINES,draw,chooseEvo,vaxPick,unstoppable,PW,BACKUP,hitBoss,BOSS,SYM,bodies,allBodies,tendPts,tendHit,hitTendril,collapse,endSym,get bossUp(){return bossUp()},auraK,showPick,POWERS,EVOS,slashR,slashA,strike,get S(){return S},get RUN(){return RUN},set RUN(r){RUN=r},stageEnd,showCard,step,popBubble,hitBubble,openings,routeTo,hitSpike,enterArea,slash,dash,callBackup,startStage,keys,mouse,touch,STAGES,VARS,flowAt,mouth,rv};
 })();
 </script>
 </body>
